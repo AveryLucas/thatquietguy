@@ -1,0 +1,57 @@
+---
+import { render } from "astro:content";
+import Base from "../../layouts/Base.astro";
+import HealthBars from "../../components/HealthBars.astro";
+import Hit from "../../components/Hit.astro";
+import { getPosts, readingTime } from "../../lib/content";
+
+export async function getStaticPaths() {
+  const posts = await getPosts();
+  return posts.map((post) => ({ params: { slug: post.id }, props: { post } }));
+}
+
+const { post } = Astro.props;
+const { Content } = await render(post);
+const minutes = readingTime(post.body);
+// "*word*" in a headline becomes a violet <em>.
+const escape = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const headline = escape(post.data.headline ?? post.data.title).replace(/\*(.+?)\*/g, "<em>$1</em>");
+---
+<Base title={post.data.title} description={post.data.excerpt} type="article" published={post.data.date}>
+<div id="prog" aria-hidden="true"></div>
+<main class="post">
+  <div class="bar"><a class="tag" href="/">That Quiet Guy</a>
+    <div class="ctl" id="controls" role="group" aria-label="Reading controls" hidden>
+      <button type="button" id="prev" aria-label="Previous paragraph"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14L2 12zM22 5v14l-10-7z"/></svg></button>
+      <button type="button" id="play" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="icon" d="M6 4l14 8-14 8z"/></svg></button>
+      <button type="button" id="next" aria-label="Next paragraph"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14l10-7zM2 5v14l10-7z"/></svg></button>
+    </div>
+  </div>
+  <article class="read">
+    <h1 set:html={headline} />
+    <p class="meta">{minutes} minute read.{post.data.draft && " Draft."}</p>
+    <div class="prose">
+      <Content components={{ HealthBars, Hit }} />
+    </div>
+    <a class="end" href="/">Back to words</a>
+  </article>
+</main>
+</Base>
+<script>import "../../scripts/reader";</script>
+<style>
+#prog{position:fixed;left:0;top:0;height:6px;width:100%;background:var(--green);transform-origin:0 0;transform:scaleX(0);z-index:3}
+.post{padding:clamp(20px,5vw,64px) 20px 0}
+.bar{position:sticky;top:0;z-index:2;background:var(--bg);display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:600px;margin:auto;padding:18px 0 12px}
+.ctl{display:flex}.ctl button{width:44px;height:44px;display:grid;place-items:center}
+.ctl button:hover{color:var(--violet)}.ctl svg{width:18px;height:18px;fill:currentColor}
+.read{max-width:600px;margin:auto;padding-bottom:30vh}
+h1{font-size:clamp(30px,5.4vw,42px);margin:28px 0 10px}
+h1 :global(em){color:var(--violet)}
+.meta{font-size:14px;font-style:italic;color:var(--dim);margin-bottom:40px}
+.prose :global(:is(p, ul, ol, blockquote)){font-size:17px;line-height:1.65;margin:0 0 34px}
+.prose :global(.t){transition:color .35s}
+.prose.reading :global(.t){color:var(--dim)}
+.prose.reading :global(.t.on){color:var(--ink)}
+.prose :global(img){max-width:100%;height:auto;display:block;margin:0 0 34px}
+.end{display:inline-block;font-weight:600;padding:12px 0}
+</style>

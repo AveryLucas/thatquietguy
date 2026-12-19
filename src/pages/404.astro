@@ -1,0 +1,18 @@
+---
+import Base from "../layouts/Base.astro";
+---
+<Base title="Not found" description="This page doesn't exist.">
+<main class="nf">
+  <a class="tag" href="/">That Quiet Guy</a>
+  <h1>Not written <em>here</em>.</h1>
+  <p>There's nothing at this address. Maybe it's still on the <a href="/not-written-yet">not written yet</a> list.</p>
+  <a class="back" href="/">Back to words</a>
+</main>
+</Base>
+<style>
+.nf{max-width:600px;box-sizing:content-box;margin:auto;padding:clamp(28px,8vw,96px) 20px}
+h1{font-size:clamp(30px,5.4vw,42px);margin:36px 0 16px}
+h1 em{color:var(--violet)}
+p{font-size:17px;margin-bottom:24px}
+.back{font-weight:600}
+</style>

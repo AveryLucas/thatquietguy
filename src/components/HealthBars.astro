@@ -1,0 +1,55 @@
+---
+/**
+ * Wrap the paragraphs a health demo belongs to. The team panel sits in the
+ * left margin on wide screens and inline above the text on small ones.
+ * Use <Hit target="first|all"> inside it to deal damage.
+ */
+interface Props {
+  team: string[];
+  /** Health left after a hit, out of 100. */
+  damage?: number;
+  label?: string;
+}
+const { team, damage = 18, label = "Your team's health" } = Astro.props;
+---
+<div class="demo" data-health={damage}>
+  <figure aria-label={label}>
+    <div class="team" aria-live="polite">
+      {team.map((name) => (
+        <div class="row"><span>{name}</span><span class="track"><i></i></span><span class="hp">100</span></div>
+      ))}
+    </div>
+    <button type="button" class="heal">Heal everyone</button>
+  </figure>
+  <slot />
+</div>
+<style>
+.demo{position:relative}
+figure{margin:0 0 34px;background:var(--yellow);color:#111;padding:20px}
+.row{display:grid;grid-template-columns:84px minmax(0,1fr) 30px;gap:10px;align-items:center;font-size:14px;font-weight:600;padding:6px 0}
+.track{height:12px;background:#0002}.track i{display:block;height:100%;width:100%;background:#111;transition:width .5s}
+.row.low .track i{background:#d6005f}.row.low{animation:sh .35s}
+@keyframes sh{25%{transform:translateX(-7px)}50%{transform:translateX(6px)}75%{transform:translateX(-3px)}}
+.heal{margin-top:8px;min-height:44px;font-size:14px;font-weight:600;text-decoration:underline}
+@media(min-width:1180px){figure{position:absolute;right:calc(100% + 36px);top:0;width:250px}}
+</style>
+<script>
+for (const demo of document.querySelectorAll<HTMLElement>(".demo[data-health]")) {
+  const rows = [...demo.querySelectorAll<HTMLElement>(".row")];
+  const low = Number(demo.dataset.health);
+  const set = (hp: number[]) => rows.forEach((r, i) => {
+    r.classList.remove("low");
+    void r.offsetWidth; // restart the shake
+    r.classList.toggle("low", hp[i] < 50);
+    r.querySelector<HTMLElement>("i")!.style.width = hp[i] + "%";
+    r.querySelector(".hp")!.textContent = String(hp[i]);
+  });
+  demo.addEventListener("click", (e) => {
+    const btn = (e.target as HTMLElement).closest("button");
+    if (!btn) return;
+    if (btn.classList.contains("heal")) set(rows.map(() => 100));
+    else if (btn.dataset.hit === "first") set(rows.map((_, i) => (i === 0 ? low : 100)));
+    else if (btn.dataset.hit === "all") set(rows.map(() => low));
+  });
+}
+</script>

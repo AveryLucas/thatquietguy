@@ -1,0 +1,42 @@
+---
+import "../styles/global.css";
+
+interface Props {
+  title?: string;
+  description: string;
+  type?: "website" | "article";
+  published?: Date;
+}
+const { title, description, type = "website", published } = Astro.props;
+const site = "That Quiet Guy";
+const fullTitle = title ? `${title} | ${site}` : site;
+const url = new URL(Astro.url.pathname, Astro.site);
+---
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>{fullTitle}</title>
+<meta name="description" content={description} />
+<link rel="canonical" href={url} />
+<link rel="icon" href="/favicon.ico" />
+<link rel="alternate" type="application/rss+xml" title={site} href="/rss.xml" />
+<link rel="sitemap" href="/sitemap-index.xml" />
+<meta property="og:site_name" content={site} />
+<meta property="og:title" content={title ?? site} />
+<meta property="og:description" content={description} />
+<meta property="og:type" content={type} />
+<meta property="og:url" content={url} />
+{published && <meta property="article:published_time" content={published.toISOString()} />}
+<meta name="twitter:card" content="summary" />
+<meta name="twitter:title" content={title ?? site} />
+<meta name="twitter:description" content={description} />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,600;1,400&family=Open+Sans:ital,wght@0,800;1,700;1,800&display=swap" />
+</head>
+<body>
+<slot />
+</body>
+</html>

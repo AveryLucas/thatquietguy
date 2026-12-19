@@ -1,0 +1,37 @@
+---
+// An orange bar that fills a little less each press. Level 2 never quite comes.
+import type { CoverProps } from "./Cover.astro";
+const { mode, label } = Astro.props as CoverProps;
+---
+{mode === "idea" ? (
+  <button type="button" class="cover grind" data-grind aria-label="Long grinds. Press to gain experience.">
+    <span class="fill"></span><b aria-live="polite">Level 1</b>
+  </button>
+) : mode === "mini" ? (
+  <span class="cover grind mini" aria-hidden="true"></span>
+) : (
+  <span class="cover grind">
+    <span class="fill"></span><b aria-hidden="true">Level 1</b>
+    {label && <span class="label">{label}</span>}
+  </span>
+)}
+<style>
+.grind{background:#f27a1a}
+.grind.mini{background:linear-gradient(#f27a1a 55%,#3a0508 0)}
+.grind b{position:absolute;left:9%;top:8%;font:800 20px/1.1 "Open Sans",sans-serif;color:#3a0508;text-align:left}
+.fill{position:absolute;left:0;right:0;bottom:0;height:4%;background:#3a0508;transition:height .3s}
+:global(.cover-link:hover) .fill,:global(.cover-link:focus-visible) .fill{height:45%}
+</style>
+<script>
+for (const btn of document.querySelectorAll<HTMLButtonElement>("[data-grind]")) {
+  const fill = btn.querySelector<HTMLElement>(".fill")!, text = btn.querySelector<HTMLElement>("b")!;
+  let xp = 4;
+  btn.addEventListener("click", () => {
+    xp += (100 - xp) * 0.14;
+    if (xp > 99.5) xp = 4;
+    fill.style.height = xp * 0.8 + "%";
+    text.textContent = xp < 8 ? "Level 1" : xp < 60 ? "Nice. Again." : xp < 90 ? "Almost level 2" : "So close";
+    text.style.color = xp > 75 ? "#fff" : "#3a0508";
+  });
+}
+</script>

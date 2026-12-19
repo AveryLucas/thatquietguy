@@ -1,0 +1,34 @@
+---
+// The "Not written yet" cover: types an unwritten idea's title on hover or focus.
+interface Props { titles: string[]; label?: string }
+const { titles, label } = Astro.props;
+---
+<span class="cover page" data-typing={JSON.stringify(titles)}>
+  <span class="typed" aria-hidden="true"><span class="text"></span><i></i></span>
+  {label && <span class="label">{label}</span>}
+</span>
+<style>
+.page{background:var(--blank)}
+.typed{position:absolute;left:9%;right:9%;top:12%;font:800 20px/1.25 "Open Sans",sans-serif}
+.typed i{display:inline-block;width:3px;height:1.1em;background:#d6005f;vertical-align:-.2em;margin-left:2px;animation:bl 1.1s steps(1) infinite}
+@keyframes bl{50%{opacity:0}}
+</style>
+<script>
+const calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
+for (const cover of document.querySelectorAll<HTMLElement>("[data-typing]")) {
+  const titles: string[] = JSON.parse(cover.dataset.typing || "[]");
+  const out = cover.querySelector(".text")!;
+  const link = cover.closest("a") ?? cover;
+  let i = 0, t = 0;
+  const write = (k = 0) => {
+    clearTimeout(t);
+    const x = titles[i % titles.length] ?? "";
+    out.textContent = calm ? x : x.slice(0, k);
+    if (!calm && k < x.length) t = window.setTimeout(write, 38, k + 1);
+  };
+  const wipe = () => { clearTimeout(t); out.textContent = ""; i++; };
+  if (!titles.length) continue;
+  for (const e of ["pointerenter", "focus"]) link.addEventListener(e, () => write());
+  for (const e of ["pointerleave", "blur"]) link.addEventListener(e, wipe);
+}
+</script>

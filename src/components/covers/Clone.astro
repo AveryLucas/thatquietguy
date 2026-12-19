@@ -1,0 +1,51 @@
+---
+// A blue field of white dots. On the ideas page it's a button that doubles the army.
+import type { CoverProps } from "./Cover.astro";
+const { mode, label } = Astro.props as CoverProps;
+---
+{mode === "idea" ? (
+  <button type="button" class="cover clone" data-clone aria-label="Clone army. Press to double the army.">
+    <span class="dots-static" aria-hidden="true"></span>
+    <canvas aria-hidden="true"></canvas>
+    <span class="day" aria-live="polite">Day 0</span>
+  </button>
+) : (
+  <span class="cover clone" aria-hidden={mode === "mini" ? "true" : undefined}>
+    <span class="dots-static" aria-hidden="true"></span>
+    {label && <span class="label">{label}</span>}
+  </span>
+)}
+<style>
+.clone{background:#4f3fe0}
+.dots-static{position:absolute;inset:0;background:radial-gradient(circle,#fff 34%,#0000 38%) 0 0/14px 14.9px}
+.clone canvas{position:absolute;inset:0;width:100%;height:100%}
+[data-clone].live .dots-static{display:none}
+.day{position:absolute;right:8px;top:6px;color:#fff;font-size:13px;font-weight:600}
+</style>
+<script>
+for (const btn of document.querySelectorAll<HTMLButtonElement>("[data-clone]")) {
+  const cv = btn.querySelector("canvas")!, day = btn.querySelector(".day")!;
+  let n = 1;
+  const draw = () => {
+    const w = cv.clientWidth, h = cv.clientHeight, d = devicePixelRatio || 1;
+    if (!w) return;
+    cv.width = w * d; cv.height = h * d;
+    const c = cv.getContext("2d")!;
+    c.scale(d, d); c.fillStyle = "#fff";
+    const cols = Math.ceil(Math.sqrt((n * w) / h)), rows = Math.ceil(n / cols);
+    const sx = w / cols, sy = (h * 0.8) / rows, r = Math.min(sx, sy) * 0.3;
+    for (let i = 0; i < n; i++) {
+      c.beginPath();
+      c.arc(((i % cols) + 0.5) * sx, h * 0.17 + (Math.floor(i / cols) + 0.5) * sy, Math.min(r, w * 0.16), 0, 7);
+      c.fill();
+    }
+  };
+  btn.classList.add("live");
+  new ResizeObserver(draw).observe(cv);
+  btn.addEventListener("click", () => {
+    n = n >= 128 ? 1 : n * 2;
+    day.textContent = "Day " + Math.log2(n);
+    draw();
+  });
+}
+</script>

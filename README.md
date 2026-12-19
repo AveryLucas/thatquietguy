@@ -1,70 +1,89 @@
-# Getting Started with Create React App
+# That Quiet Guy
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+Source for [thatquietguy.com](https://www.thatquietguy.com): Astro with MDX, static output, plain CSS and small vanilla scripts.
 
-## Available Scripts
+```sh
+npm install
+npm run dev      # http://localhost:4321, drafts included
+npm run build    # production build into dist/, drafts left out
+npm run preview  # serve dist/
+```
 
-In the project directory, you can run:
+Node 24 (see `.nvmrc` and `engines` in `package.json`). `reference/preview.html` is the approved design. It is never built.
 
-### `npm start`
+## Add a post
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+Create `src/content/posts/<slug>.mdx`. The file name is the URL: `ni-no-kuni.mdx` becomes `/words/ni-no-kuni`.
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+```mdx
+---
+title: "Ni no Kuni: Wrath of the White Witch Remastered"
+headline: "Ni no Kuni: Wrath of the White Witch, *reviewed*."  # optional, *word* turns violet
+type: Review          # Review, Devlog or Thoughts
+date: 2026-12-19
+excerpt: "One or two sentences for the homepage, RSS and link previews."
+cover: bars           # optional: bars, clone or grind. Leave it out for a plain grey cover.
+draft: true           # drafts show in `npm run dev` only
+---
 
-### `npm test`
+Write paragraphs as normal Markdown.
+```
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+The build fails if a field is missing or misspelled. Reading time is worked out from the text. The paragraph highlight, progress bar and play controls work on every post without extra markup. Leave a note for yourself with an MDX comment: `{/* like this */}`.
 
-### `npm run build`
+## Add an idea
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+Edit `src/data/ideas.yaml`. Each idea has a `title`, a `type` and an optional `cover`. Change `updated` by hand when you edit the list. That date shows on the homepage and the "Not written yet" page.
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+```yaml
+updated: 2026-12-19
+ideas:
+  - title: Rebuilding the clone army in 7 days
+    type: Devlog
+    cover: clone
+```
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+The homepage typing cover cycles through the ideas that aren't done. The row of mini thumbnails shows every idea's cover.
 
-### `npm run eject`
+## Cross one off
 
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
+Add `post: <slug>` to the idea once the post is published:
 
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+```yaml
+  - title: "Ni no Kuni: Wrath of the White Witch Remastered"
+    type: Review
+    cover: bars
+    post: ni-no-kuni
+```
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
+The idea is crossed off and links to the post. While that post is still a draft, it is crossed off in dev only, so the live site never links to a missing page.
 
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
+## Make a new cover
 
-## Learn More
+1. Add the name to `src/components/covers/names.ts`.
+2. Create `src/components/covers/<Name>.astro`. It gets `mode` (`post` on the homepage inside a link, `idea` on the ideas page, `mini` for the homepage thumbnail), plus `done`, `href` and `label`. Look at `Grind.astro` for a small example. Use a `<button>` only in `idea` mode, because in `post` mode the cover is already inside a link.
+3. Register it in the `covers` map in `src/components/covers/Cover.astro`.
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
+## Make an interactive component
 
-To learn React, check out the [React documentation](https://reactjs.org/).
+Put it in `src/components/`, then pass it to `<Content components={{ … }} />` in `src/pages/words/[slug].astro` so every post can use it without importing it. `HealthBars.astro` and `Hit.astro` are the example:
 
-### Code Splitting
+```mdx
+<HealthBars team={["Bulbasaur", "Benched", "Benched", "Benched"]}>
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
+Torchic <Hit target="first">lands a critical blow</Hit>.
 
-### Analyzing the Bundle Size
+Now imagine <Hit target="all">your entire roster</Hit> took it too.
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
+</HealthBars>
+```
 
-### Making a Progressive Web App
+Leave blank lines inside the wrapper so the text stays real paragraphs that the reader can highlight. Anything inside a `<figure>` is skipped by the highlight. Keep the text readable with JavaScript off: scripts should only add behaviour.
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
+## Narration later
 
-### Advanced Configuration
+`src/scripts/narrator.ts` defines the `Narrator` interface the play controls use. `TimedNarrator` moves at reading speed. To use recorded audio, write an `AudioNarrator` that plays one clip per paragraph and calls `onParagraph(i + 1)` when each clip ends, then swap it in `src/scripts/reader.ts`.
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
+## Deploy
 
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+Vercel builds the site using `vercel.json` (Astro preset, `npm run build`, output in `dist/`).

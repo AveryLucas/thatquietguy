@@ -1,0 +1,17 @@
+# Things I keep meaning to write.
+# Set `updated` by hand whenever you change this list.
+# Add `post: <slug>` to cross an idea off and link it.
+updated: 2026-12-19
+ideas:
+  - title: Rebuilding the clone army in 7 days
+    type: Devlog
+    cover: clone
+  - title: How to trick your players into long grinds
+    type: Thoughts
+    cover: grind
+  - title: "Ni no Kuni II: Revenant Kingdom"
+    type: Review
+  - title: "Ni no Kuni: Wrath of the White Witch Remastered"
+    type: Review
+    cover: bars
+    post: ni-no-kuni

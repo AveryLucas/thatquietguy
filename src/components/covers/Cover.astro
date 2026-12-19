@@ -1,0 +1,28 @@
+---
+// Picks a cover by name. A missing or unknown name gets a plain grey block.
+import type { CoverName } from "./names";
+import Bars from "./Bars.astro";
+import Clone from "./Clone.astro";
+import Grind from "./Grind.astro";
+
+export interface CoverProps {
+  /** post: inside a link on the homepage. idea: on the ideas page. mini: homepage thumbnail. */
+  mode: "post" | "idea" | "mini";
+  /** The idea was written and crossed off. */
+  done?: boolean;
+  /** Link for a finished idea's cover. */
+  href?: string;
+  /** Pink label in the corner (post mode). */
+  label?: string;
+}
+interface Props extends CoverProps { name?: CoverName }
+
+const { name, ...props } = Astro.props;
+const covers = { bars: Bars, clone: Clone, grind: Grind } satisfies Record<CoverName, unknown>;
+const Component = name ? covers[name] : undefined;
+---
+{Component ? <Component {...props} /> : (
+  <span class="cover none" aria-hidden={props.mode !== "post" ? "true" : undefined}>
+    {props.label && <span class="label">{props.label}</span>}
+  </span>
+)}

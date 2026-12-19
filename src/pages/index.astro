@@ -1,0 +1,55 @@
+---
+import Base from "../layouts/Base.astro";
+import Cover from "../components/covers/Cover.astro";
+import Typing from "../components/covers/Typing.astro";
+import { getPosts, getIdeas, formatDate } from "../lib/content";
+
+const posts = await getPosts();
+const { updated, ideas } = await getIdeas();
+const unwritten = ideas.filter((i) => !i.done).map((i) => i.title);
+---
+<Base description="Words by That Quiet Guy: game reviews, devlogs and thoughts.">
+<main class="home">
+  <header><h1>WORDS</h1><a class="tag" href="/">That Quiet Guy</a></header>
+  <!-- Add an <aside class="side">…</aside> here for a left column of links. The grid makes room for it. -->
+  <div class="cols">
+    <div class="feed">
+      {posts.length > 0 && <h2 class="k">Recently published</h2>}
+      {posts.map((post) => (
+        <article class="lead"><a class="cover-link" href={`/words/${post.id}`}>
+          <Cover name={post.data.cover} mode="post" label={post.data.type} />
+          <h2>{post.data.title}</h2>
+          <p class="ex">{post.data.excerpt}</p>
+        </a></article>
+      ))}
+      <article class="lead"><a class="cover-link" href="/not-written-yet">
+        <Typing titles={unwritten} label="Always updating" />
+        <h2>Not written yet</h2>
+        <p class="ex">Last updated {formatDate(updated)}</p>
+        <span class="minis" aria-hidden="true">
+          {ideas.map((idea) => <Cover name={idea.cover} mode="mini" done={idea.done} />)}
+        </span>
+      </a></article>
+    </div>
+  </div>
+</main>
+</Base>
+<style>
+.home{max-width:330px;box-sizing:content-box;margin:auto;padding:clamp(28px,8vw,96px) 20px}
+.home:has(.side){max-width:calc(330px + 220px + 48px)}
+header{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:36px}
+.tag{font-size:13px;padding:8px 10px}
+h1{font-size:24px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr)}
+.cols:has(.side){grid-template-columns:220px minmax(0,330px);gap:48px}
+@media(max-width:700px){.cols:has(.side){grid-template-columns:minmax(0,1fr)}}
+.k{font-size:14px;font-weight:600;color:var(--pink);margin-bottom:12px;font-family:Inter,sans-serif}
+.lead :global(.cover){aspect-ratio:1}
+.lead:last-child :global(.cover.page){aspect-ratio:4/3}
+.lead h2{font-size:18px;margin:14px 0 6px}
+.lead a{text-decoration:none;display:block}.lead a:hover h2{color:var(--violet)}
+.ex{color:var(--dim);font-size:14px}
+.lead+.lead{margin-top:52px}
+.minis{display:grid;grid-template-columns:repeat(auto-fill,56px);gap:8px;margin-top:14px}
+.minis :global(.cover){aspect-ratio:3/4}
+</style>

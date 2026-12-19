@@ -1,0 +1,12 @@
+---
+// Four black bars that drop and turn pink. They drop on hover in a link,
+// and stay down once the idea is crossed off.
+import type { CoverProps } from "./Cover.astro";
+const { mode, done, href, label } = Astro.props as CoverProps;
+const Tag = mode === "idea" && href ? "a" : "span";
+---
+<Tag class="cover yellow" href={Tag === "a" ? href : undefined} tabindex={Tag === "a" ? -1 : undefined} aria-hidden={mode === "post" ? undefined : "true"}>
+  <span class:list={["bars", { down: done }]} aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+  {label && <span class="label">{label}</span>}
+</Tag>
+<style>.yellow{background:var(--yellow)}</style>

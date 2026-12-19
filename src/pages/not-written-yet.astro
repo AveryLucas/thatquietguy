@@ -1,0 +1,38 @@
+---
+import Base from "../layouts/Base.astro";
+import Cover from "../components/covers/Cover.astro";
+import { getIdeas, formatDate } from "../lib/content";
+
+const { updated, ideas } = await getIdeas();
+---
+<Base title="Not written yet" description="Things I keep meaning to write. When one gets finished, it's crossed off and linked." type="article">
+<main class="ideas">
+  <a class="tag" href="/">That Quiet Guy</a>
+  <h1>Not written <em>yet</em>.</h1>
+  <p class="meta">Last updated {formatDate(updated)}</p>
+  <p class="say">Things I keep meaning to write. When one gets finished, it's crossed off and linked.</p>
+  {ideas.map((idea) => (
+    <div class:list={["idea", { done: idea.done }]}>
+      <Cover name={idea.cover} mode="idea" done={idea.done} href={idea.href} />
+      <div>
+        <h2>{idea.done && <span class="visually-hidden">Done: </span>}{idea.title}</h2>
+        <p>{idea.type}{idea.href && <>. <a href={idea.href}>Written, go read it</a></>}</p>
+      </div>
+    </div>
+  ))}
+</main>
+</Base>
+<style>
+.ideas{max-width:600px;box-sizing:content-box;margin:auto;padding:clamp(28px,8vw,96px) 20px}
+h1{font-size:clamp(30px,5.4vw,42px);margin:36px 0 10px}
+h1 em{color:var(--violet)}
+.meta{font-size:14px;font-style:italic;color:var(--dim);margin-bottom:24px}
+.say{font-size:17px;margin-bottom:44px}
+.idea{display:grid;grid-template-columns:150px minmax(0,1fr);gap:24px;align-items:center;margin-bottom:36px}
+.idea :global(.cover){aspect-ratio:3/4}
+.idea h2{font-size:20px}
+.idea p{font-size:14px;color:var(--dim);margin-top:6px}
+.done h2{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:#d6005f}
+.done p a{color:var(--violet);font-weight:600}
+@media(max-width:420px){.idea{grid-template-columns:110px minmax(0,1fr);gap:16px}.idea h2{font-size:17px}}
+</style>
