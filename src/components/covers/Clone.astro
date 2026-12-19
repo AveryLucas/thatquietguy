@@ -10,7 +10,7 @@ const { mode, label } = Astro.props as CoverProps;
     <span class="day" aria-live="polite">Day 0</span>
   </button>
 ) : (
-  <span class="cover clone" aria-hidden={mode === "mini" ? "true" : undefined}>
+  <span class="cover clone">
     <span class="dots-static" aria-hidden="true"></span>
     {label && <span class="label">{label}</span>}
   </span>

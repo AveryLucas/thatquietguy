@@ -6,8 +6,8 @@ import Clone from "./Clone.astro";
 import Grind from "./Grind.astro";
 
 export interface CoverProps {
-  /** post: inside a link on the homepage. idea: on the ideas page. mini: homepage thumbnail. */
-  mode: "post" | "idea" | "mini";
+  /** post: inside a link on the homepage. idea: on the ideas page. */
+  mode: "post" | "idea";
   /** The idea was written and crossed off. */
   done?: boolean;
   /** Link for a finished idea's cover. */

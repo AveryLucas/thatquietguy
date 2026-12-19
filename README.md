@@ -43,7 +43,7 @@ ideas:
     cover: clone
 ```
 
-The homepage typing cover cycles through the ideas that aren't done. The row of mini thumbnails shows every idea's cover.
+The "Not written yet" tile on the homepage types the titles of the ideas that aren't done.
 
 ## Cross one off
 
@@ -61,7 +61,7 @@ The idea is crossed off and links to the post. While that post is still a draft,
 ## Make a new cover
 
 1. Add the name to `src/components/covers/names.ts`.
-2. Create `src/components/covers/<Name>.astro`. It gets `mode` (`post` on the homepage inside a link, `idea` on the ideas page, `mini` for the homepage thumbnail), plus `done`, `href` and `label`. Look at `Grind.astro` for a small example. Use a `<button>` only in `idea` mode, because in `post` mode the cover is already inside a link.
+2. Create `src/components/covers/<Name>.astro`. It gets `mode` (`post` on the homepage inside a link, `idea` on the ideas page), plus `done`, `href` and `label`. Look at `Grind.astro` for a small example. Use a `<button>` only in `idea` mode, because in `post` mode the cover is already inside a link.
 3. Register it in the `covers` map in `src/components/covers/Cover.astro`.
 
 ## Make an interactive component
