@@ -43,7 +43,7 @@ ideas:
     cover: clone
 ```
 
-The "Not written yet" tile on the homepage types the titles of the ideas that aren't done.
+The "Not written yet" tile on the homepage types the titles of the ideas that aren't done. Unwritten ideas with a `cover` also get a small playable tile, two to a row, above it.
 
 ## Cross one off
 
