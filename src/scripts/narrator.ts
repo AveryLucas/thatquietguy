@@ -92,10 +92,13 @@ export class AudioNarrator implements Narrator {
   private at = 0;
   private frame = 0;
   private audio = new Audio();
+  private check = () => {};
 
   constructor(private manifest: NarrationManifest, private paragraphs: HTMLElement[], private events: NarratorEvents) {
     this.audio.preload = "auto";
     this.audio.addEventListener("ended", () => this.next());
+    // Animation frames give smooth timing; timeupdate keeps words coming if frames pause.
+    this.audio.addEventListener("timeupdate", () => this.check());
     manifest.paragraphs.forEach((p, i) => {
       const el = paragraphs[i];
       if (el && p.hash !== textHash(el.textContent ?? ""))
@@ -125,12 +128,16 @@ export class AudioNarrator implements Narrator {
     this.audio.src = clip.src;
     this.audio.currentTime = 0;
     this.audio.play().catch(() => this.stop());
-    const tick = () => {
+    this.check = () => {
+      if (!this.playing || this.at !== i) return;
       const t = this.audio.currentTime;
       let k = -1;
       while (k + 1 < clip.words.length && clip.words[k + 1] <= t) k++;
       const w = Math.min(count - 1, Math.floor(k * scale));
       while (last < w) this.events.onWord(i, ++last);
+    };
+    const tick = () => {
+      this.check();
       if (this.playing) this.frame = requestAnimationFrame(tick);
     };
     this.frame = requestAnimationFrame(tick);
@@ -147,5 +154,120 @@ export class AudioNarrator implements Narrator {
     this.at++;
     this.events.onParagraph(this.at);
     this.start();
+  }
+}
+
+/** Groups words into sentences, the same way scripts/narrate.py does. */
+export function sentencesOf(words: string[]) {
+  const out: string[][] = [];
+  let cur: string[] = [];
+  for (const w of words) {
+    cur.push(w);
+    if (/[.!?…]+["')\]]*$/.test(w)) { out.push(cur); cur = []; }
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
+
+/**
+ * Reads aloud with the browser's own voice, for posts with no recording.
+ * Speaks a sentence at a time (some browsers cut long utterances short) and
+ * follows the voice's word boundaries. Voices that don't report boundaries
+ * fall back to an estimate.
+ */
+export class SpeechNarrator implements Narrator {
+  playing = false;
+  private at = 0;
+  private run = 0; // bumps on stop, so callbacks from a cancelled utterance are ignored
+  private estimate = 0;
+
+  static available() {
+    return typeof speechSynthesis !== "undefined" && typeof SpeechSynthesisUtterance !== "undefined";
+  }
+
+  constructor(private paragraphs: HTMLElement[], private events: NarratorEvents) {
+    speechSynthesis.getVoices(); // starts loading the voice list in some browsers
+  }
+
+  /** Prefers natural-sounding English voices, then on-device ones (they report word boundaries). */
+  private voice() {
+    const score = (v: SpeechSynthesisVoice) =>
+      (/natural|neural|premium|enhanced/i.test(v.name) ? 4 : 0) + (v.localService ? 2 : 0) + (/^en[-_](US|GB)/i.test(v.lang) ? 1 : 0);
+    return speechSynthesis
+      .getVoices()
+      .filter((v) => /^en([-_]|$)/i.test(v.lang))
+      .sort((a, b) => score(b) - score(a))[0];
+  }
+
+  play(i: number) {
+    this.stop();
+    this.playing = true;
+    this.at = i;
+    this.speak();
+  }
+
+  stop() {
+    this.playing = false;
+    this.run++;
+    clearInterval(this.estimate);
+    speechSynthesis.cancel();
+  }
+
+  private speak() {
+    const run = this.run, i = this.at;
+    const sentences = sentencesOf(wordsOf(this.paragraphs[i]));
+    const voice = this.voice();
+    let base = 0, s = 0, last = -1;
+    const emit = (w: number) => { while (last < w) this.events.onWord(i, ++last); };
+
+    const next = () => {
+      if (run !== this.run) return;
+      clearInterval(this.estimate);
+      if (s >= sentences.length) return this.advance();
+      const words = sentences[s], text = words.join(" ");
+      const offsets: number[] = [];
+      words.reduce((o, w) => (offsets.push(o), o + w.length + 1), 0);
+      const u = new SpeechSynthesisUtterance(text);
+      if (voice) u.voice = voice;
+      u.lang = voice?.lang ?? "en-US";
+      let heard = false;
+      u.onboundary = (e) => {
+        if (run !== this.run || (e.name && e.name !== "word")) return;
+        heard = true;
+        let k = 0;
+        while (k + 1 < offsets.length && offsets[k + 1] <= e.charIndex) k++;
+        emit(base + k);
+      };
+      u.onstart = () => {
+        const t0 = performance.now();
+        // No boundaries after a moment: estimate at ~180 spoken words a minute.
+        this.estimate = window.setInterval(() => {
+          if (!heard && performance.now() - t0 > 600)
+            emit(base + Math.min(words.length - 1, Math.floor((performance.now() - t0) / 330)));
+        }, 80);
+      };
+      const done = () => {
+        if (run !== this.run) return;
+        emit(base + words.length - 1);
+        base += words.length;
+        s++;
+        next();
+      };
+      u.onend = done;
+      u.onerror = (e) => { if (e.error !== "interrupted" && e.error !== "canceled") done(); };
+      speechSynthesis.speak(u);
+    };
+    next();
+  }
+
+  private advance() {
+    if (this.at >= this.paragraphs.length - 1) {
+      this.stop();
+      this.events.onEnd();
+      return;
+    }
+    this.at++;
+    this.events.onParagraph(this.at);
+    this.speak();
   }
 }

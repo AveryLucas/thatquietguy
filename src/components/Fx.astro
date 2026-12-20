@@ -1,44 +1,158 @@
 ---
 /**
  * A word effect that plays when the reader reaches the word, by scrolling
- * or by narration. The words themselves never change, so it reads the same
- * with JavaScript off or with a screen reader.
+ * or by narration. The words never change, so they read the same with
+ * JavaScript off or with a screen reader.
  *
  *   <Fx effect="hit">critical</Fx>
  *
- * Effects: hit (flashes red and gets knocked back), shake, glow, rise.
- * Add one by writing a .fx-<name>.play rule below.
+ * Whole word:  hit, shake, glow, rise, stretch, shout, whisper, freeze, strike
+ * Per letter:  wave, drop, fire, type
+ * Scripted:    scramble (letters decode into place), count (numbers count up)
+ *
+ * Add one: write a .fx-<name>.play rule below (per-letter ones animate .ch
+ * and use --i for the letter's position), add the name to the Props type,
+ * and to `letters` if it animates letter by letter.
  */
-interface Props { effect: "hit" | "shake" | "glow" | "rise" }
+type Effect =
+  | "hit" | "shake" | "glow" | "rise" | "stretch" | "shout" | "whisper" | "freeze" | "strike"
+  | "wave" | "drop" | "fire" | "type" | "scramble" | "count";
+interface Props { effect: Effect }
 const { effect } = Astro.props;
+
+const letters = ["wave", "drop", "fire", "type", "scramble"].includes(effect);
+let html = await Astro.slots.render("default");
+// Split plain text into letters (kept whole per word so lines never break mid-word).
+// Text with markup inside, like ***oof!***, keeps the whole-word version.
+if (letters && !/</.test(html.trim())) {
+  let i = 0;
+  html = html.trim().replace(/[^\s]+/g, (word) =>
+    `<span class="w">${(word.match(/&[^;\s]+;|[\s\S]/gu) ?? [])
+      .map((ch) => `<span class="ch" style="--i:${i++}">${ch}</span>`)
+      .join("")}</span>`,
+  );
+}
 ---
-<span class={`fx fx-${effect}`} data-fx={effect}><slot /></span>
+<span class={`fx fx-${effect}`} data-fx={effect} set:html={html} />
 <style is:global>
 .fx{display:inline-block;transform-origin:30% 80%}
+.fx .w{white-space:nowrap}
+/* Letter-by-letter phrases can still wrap between words. */
+.fx:has(.ch){display:inline}
+.fx .ch{display:inline-block;text-decoration:inherit}
+
+/* hit: flashes red and gets knocked back */
 .fx-hit.play{animation:fx-hit .7s cubic-bezier(.2,.9,.3,1.2)}
-@keyframes fx-hit{
-  0%{color:inherit}
-  8%{color:#ff2d55;transform:translate(7px,-3px) rotate(7deg) scale(1.08)}
-  30%{color:#d6005f;transform:translate(-2px,0) rotate(-2deg)}
-  55%{transform:translate(1px,0) rotate(.6deg)}
-  100%{color:inherit;transform:none}}
+@keyframes fx-hit{0%{color:inherit}8%{color:#ff2d55;transform:translate(7px,-3px) rotate(7deg) scale(1.08)}30%{color:#d6005f;transform:translate(-2px,0) rotate(-2deg)}55%{transform:translate(1px,0) rotate(.6deg)}100%{color:inherit;transform:none}}
+
+/* shake: a quick wobble */
 .fx-shake.play{animation:fx-shake .45s ease-out}
 @keyframes fx-shake{20%{transform:translateX(-3px) rotate(-2deg)}40%{transform:translateX(3px) rotate(2deg)}60%{transform:translateX(-2px)}80%{transform:translateX(1px)}}
+
+/* glow: a soft yellow halo */
 .fx-glow.play{animation:fx-glow 1.6s ease-out}
 @keyframes fx-glow{20%{text-shadow:0 0 .5em var(--yellow);color:var(--ink)}100%{text-shadow:none}}
+
+/* rise: a little hop */
 .fx-rise.play{animation:fx-rise .8s cubic-bezier(.3,1.4,.5,1)}
 @keyframes fx-rise{30%{transform:translateY(-.35em)}100%{transform:none}}
+
+/* stretch: drawn out, like a long wind-up */
+.fx-stretch.play{animation:fx-stretch 1.8s cubic-bezier(.4,0,.2,1)}
+@keyframes fx-stretch{45%{letter-spacing:.18em}70%{letter-spacing:.18em}100%{letter-spacing:normal}}
+
+/* shout: swells for a beat */
+.fx-shout.play{animation:fx-shout .6s cubic-bezier(.2,1.6,.4,1)}
+@keyframes fx-shout{25%{transform:scale(1.22);color:var(--pink)}100%{transform:none}}
+
+/* whisper: goes quiet, then comes back */
+.fx-whisper.play{animation:fx-whisper 2.2s ease-in-out}
+@keyframes fx-whisper{25%,65%{opacity:.35;transform:scale(.94)}100%{opacity:1;transform:none}}
+
+/* freeze: frosts over, then thaws */
+.fx-freeze.play{animation:fx-freeze 2s ease-out}
+@keyframes fx-freeze{15%,60%{color:light-dark(#1683c4,#7fd4ff);text-shadow:0 0 .3em light-dark(#9fdcff,#bfeaff);transform:translateX(.5px)}62%{transform:translateX(-.5px)}100%{color:inherit;text-shadow:none;transform:none}}
+
+/* strike: a pink line drawn through, then wiped away */
+.fx-strike{background:linear-gradient(var(--pink),var(--pink)) left 58%/0 2px no-repeat}
+.fx-strike.play{animation:fx-strike 1.6s cubic-bezier(.6,0,.3,1)}
+@keyframes fx-strike{35%,70%{background-size:100% 2px;background-position:left 58%}100%{background-size:0 2px;background-position:right 58%}}
+
+/* wave: letters ripple up one after another */
+.fx-wave.play .ch{animation:fx-wave .6s ease-in-out calc(var(--i) * 45ms) both}
+@keyframes fx-wave{40%{transform:translateY(-.28em)}100%{transform:none}}
+
+/* drop: letters fall into place */
+.fx-drop.play .ch{animation:fx-drop .55s cubic-bezier(.3,1.5,.6,1) calc(var(--i) * 40ms) both}
+@keyframes fx-drop{0%{opacity:0;transform:translateY(-.7em)}60%{opacity:1}100%{transform:none}}
+
+/* fire: letters flicker through flame colours */
+.fx-fire.play .ch{animation:fx-fire 1.3s ease-out calc(var(--i) * 30ms) both}
+@keyframes fx-fire{0%{color:inherit}15%{color:light-dark(#e09a00,#ffd23f);transform:translateY(-.06em) scaleY(1.08);text-shadow:0 -.15em .35em #ff7a1a88}35%{color:#ff7a1a;transform:none}55%{color:#e8331c;transform:translateY(-.04em)}100%{color:inherit;text-shadow:none;transform:none}}
+
+/* type: letters appear one at a time */
+.fx-type.play .ch{animation:fx-type 1ms steps(1) calc(var(--i) * 55ms) backwards}
+@keyframes fx-type{from{opacity:0}}
+
 /* Reduced motion: no movement, just a lasting colour once reached. */
 @media (prefers-reduced-motion:reduce){.fx.reached{color:var(--pink)}}
 </style>
 <script>
+const calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
+const GLYPHS = "!<>-_\\/[]{}=+*^?#%&@$";
+
+/** Letters cycle through random glyphs and settle left to right. */
+function scramble(el: HTMLElement) {
+  const chs = [...el.querySelectorAll<HTMLElement>(".ch")];
+  const real = chs.map((c) => c.textContent ?? "");
+  const t0 = performance.now(), per = 45, settle = 260;
+  const tick = (now: number) => {
+    const t = now - t0;
+    chs.forEach((c, k) => {
+      c.textContent = t > settle + k * per ? real[k] : GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
+    });
+    if (t < settle + chs.length * per) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+/** Counts a number up from zero, keeping its commas, decimals and suffix. */
+function count(el: HTMLElement) {
+  const text = el.textContent ?? "";
+  const m = text.match(/^(\D*)([\d,]*\.?\d+)(.*)$/s);
+  if (!m) return;
+  const [, pre, num, post] = m;
+  const target = parseFloat(num.replace(/,/g, ""));
+  const decimals = (num.split(".")[1] ?? "").length;
+  const commas = num.includes(",");
+  const fmt = (v: number) => {
+    const s = v.toFixed(decimals);
+    return commas ? Number(s).toLocaleString("en-US", { minimumFractionDigits: decimals }) : s;
+  };
+  const t0 = performance.now(), dur = 1100;
+  const tick = (now: number) => {
+    const p = Math.min(1, (now - t0) / dur);
+    el.textContent = pre + fmt(target * (1 - Math.pow(1 - p, 3))) + post;
+    if (p < 1) requestAnimationFrame(tick);
+    else el.textContent = text;
+  };
+  requestAnimationFrame(tick);
+}
+
 for (const el of document.querySelectorAll<HTMLElement>("[data-fx]")) {
   el.addEventListener("fx:reach", () => {
     el.classList.add("reached");
+    if (calm) return;
+    if (el.dataset.fx === "scramble") return scramble(el);
+    if (el.dataset.fx === "count") return count(el);
     el.classList.remove("play");
     void el.offsetWidth; // restart if it's already playing
     el.classList.add("play");
   });
-  el.addEventListener("animationend", () => el.classList.remove("play"));
+  const lastLetter = [...el.querySelectorAll(".ch")].pop();
+  el.addEventListener("animationend", (e) => {
+    // Per-letter effects end once the last letter finishes.
+    if (e.target === el || e.target === lastLetter) el.classList.remove("play");
+  });
 }
 </script>

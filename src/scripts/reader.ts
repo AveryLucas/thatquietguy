@@ -1,4 +1,4 @@
-import { TimedNarrator, AudioNarrator, type Narrator, type NarratorEvents, type NarrationManifest } from "./narrator";
+import { TimedNarrator, AudioNarrator, SpeechNarrator, type Narrator, type NarratorEvents, type NarrationManifest } from "./narrator";
 
 /**
  * Works on any post: every paragraph or list item in .prose is a stop.
@@ -85,7 +85,8 @@ if (article) {
     onWord: (i, w) => fxs.forEach((f) => f.p === i && f.w === w && reach(f.el)),
     onEnd: () => setIcon(false),
   };
-  let narrator: Narrator = new TimedNarrator(ps, events);
+  // Recorded narration > the browser's own voice > silent reading at reading speed.
+  let narrator: Narrator = SpeechNarrator.available() ? new SpeechNarrator(ps, events) : new TimedNarrator(ps, events);
   const stop = () => { narrator.stop(); setIcon(false); };
 
   // Recorded narration, if this post has it, replaces the timer.
@@ -139,6 +140,7 @@ if (article) {
   addEventListener("touchmove", take, { passive: true });
   addEventListener("keydown", (e) => { if (/^(Arrow(Up|Down)|Page|Home|End| )/.test(e.key) && !(e.target as HTMLElement).closest("button")) take(); });
   addEventListener("pointerdown", (e) => { if (e.target === document.documentElement) take(); });
+  addEventListener("pagehide", () => narrator.stop()); // don't keep talking after you leave
   addEventListener("scroll", onScroll, { passive: true });
   addEventListener("resize", onScroll);
   // First pass records where everything is without playing anything.

@@ -2,10 +2,11 @@
 Record narration for a post, one clip per paragraph, with word timings.
 
     npm run dev                                  # in another terminal
-    python scripts/narrate.py ni-no-kuni --model-dir ../underdog-woof
+    .venv/Scripts/python scripts/narrate.py ni-no-kuni              # Kokoro (default)
+    python scripts/narrate.py ni-no-kuni --engine underdog --model-dir ../underdog-woof
 
 Reads the post from the dev server (so drafts work), voices each paragraph
-sentence by sentence with Underdog-Woof, and writes:
+sentence by sentence, and writes:
 
     public/narration/<slug>/<n>.mp3   (or .wav if ffmpeg isn't installed)
     public/narration/<slug>.json      clip paths, text hashes, word start times
@@ -13,8 +14,8 @@ sentence by sentence with Underdog-Woof, and writes:
 Paragraphs whose text hasn't changed since the last run are reused, so after
 an edit only the changed paragraphs are recorded again.
 
-Word timings: sentence starts are exact; words inside a sentence are spread
-by their length, which is close enough for word effects.
+Word timings: Kokoro reports when each word starts, so they're exact.
+Underdog doesn't, so its words are spread across each sentence by length.
 
 --fake writes soft beeps instead of speech, for testing without the model.
 """
@@ -90,6 +91,50 @@ def sentences(words):
     return out
 
 
+def spread(words, dur):
+    """Word starts spread over a clip by word length (+1 for the space)."""
+    weights = [len(w) + 1 for w in words]
+    total, acc, out = sum(weights), 0, []
+    for w in weights:
+        out.append(dur * acc / total)
+        acc += w
+    return out
+
+
+def kokoro_engine(voice, speed):
+    import numpy as np
+    from kokoro import KPipeline
+
+    pipe = KPipeline(lang_code=voice[0], repo_id="hexgrad/Kokoro-82M")
+
+    def say(words):
+        audio, groups, offset = [], [], 0.0
+        for r in pipe(" ".join(words), voice=voice, speed=speed, split_pattern=None):
+            # Tokens split off punctuation; regroup them by whitespace into words.
+            group = None
+            for t in r.tokens:
+                if group is None:
+                    group = {"text": "", "start": None}
+                group["text"] += t.text
+                if group["start"] is None and t.start_ts is not None:
+                    group["start"] = offset + t.start_ts
+                if t.whitespace:
+                    groups.append(group)
+                    group = None
+            if group:
+                groups.append(group)
+            a = r.audio.numpy() if hasattr(r.audio, "numpy") else np.asarray(r.audio)
+            audio.append(a.astype("float32"))
+            offset += len(a) / RATE
+        clip = np.concatenate(audio) if audio else np.zeros(1, "float32")
+        dur = len(clip) / RATE
+        if len(groups) == len(words) and all(g["start"] is not None for g in groups):
+            return clip, [g["start"] for g in groups]
+        return clip, spread(words, dur)  # numbers read out as several words, etc.
+
+    return say
+
+
 def fake_voice(text):
     import numpy as np
 
@@ -116,10 +161,12 @@ def save_wav(path, audio):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("slug")
-    ap.add_argument("--voice", default="juno", choices=["juno", "mira"])
+    ap.add_argument("--engine", default="kokoro", choices=["kokoro", "underdog", "fake"])
+    ap.add_argument("--voice", help="kokoro: am_michael (default), af_heart, bm_george... underdog: juno or mira")
+    ap.add_argument("--speed", type=float, default=1.0, help="kokoro only")
     ap.add_argument("--url", default="http://localhost:4321")
     ap.add_argument("--model-dir", default="../underdog-woof", help="folder with the underdog_woof package")
-    ap.add_argument("--fake", action="store_true", help="beeps instead of speech")
+    ap.add_argument("--fake", action="store_true", help="same as --engine fake")
     ap.add_argument("--force", action="store_true", help="record every paragraph again")
     args = ap.parse_args()
 
@@ -132,15 +179,24 @@ def main():
     if not paras:
         sys.exit("No paragraphs found. Is `npm run dev` running?")
 
-    if args.fake:
+    engine = "fake" if args.fake else args.engine
+    if engine == "fake":
         voice, credit = "fake", "Test beeps"
+        say = lambda words: (lambda a: (a, spread(words, len(a) / RATE)))(fake_voice(" ".join(words)))
+    elif engine == "kokoro":
+        name = args.voice or "am_michael"
+        say = kokoro_engine(name, args.speed)
+        voice = f"kokoro:{name}:{args.speed}"
+        credit = f"{name.split('_', 1)[-1].capitalize()}, a voice from Kokoro"
     else:
         sys.path.insert(0, os.path.abspath(args.model_dir))
         from underdog_woof import Woof
 
-        tts = Woof(voice=args.voice)
-        voice = args.voice.capitalize()
-        credit = f"{voice}, a voice from Underdog-Woof by Loyal AI (CC BY-NC 4.0)"
+        name = args.voice or "juno"
+        tts = Woof(voice=name)
+        say = lambda words: (lambda a: (a, spread(words, len(a) / RATE)))(np.asarray(tts(" ".join(words), seed=0), "float32"))
+        voice = f"underdog:{name}"
+        credit = f"{name.capitalize()}, a voice from Underdog-Woof by Loyal AI (CC BY-NC 4.0)"
 
     out_dir = os.path.join("public", "narration", args.slug)
     manifest_path = os.path.join("public", "narration", f"{args.slug}.json")
@@ -163,15 +219,9 @@ def main():
             continue
         chunks, starts, t = [np.zeros(int(RATE * LEAD), "float32")], [], LEAD
         for sent in sentences(words):
-            text = " ".join(sent)
-            audio = fake_voice(text) if args.fake else np.asarray(tts(text, seed=0), "float32")
+            audio, rel = say(sent)
             dur = len(audio) / RATE
-            # Spread the sentence's words over its clip by length (+1 for the space).
-            weights = [len(w) + 1 for w in sent]
-            total, acc = sum(weights), 0
-            for w in weights:
-                starts.append(round(t + dur * acc / total, 3))
-                acc += w
+            starts += [round(t + r, 3) for r in rel]
             chunks += [audio, np.zeros(int(RATE * GAP), "float32")]
             t += dur + GAP
         wav_path = os.path.join(out_dir, f"{i + 1}-{h}.wav")

@@ -95,7 +95,27 @@ Wrap a word to give it an effect when the reader reaches it, either by scrolling
 Torchic <Hit target="first">lands a <Fx effect="hit">critical</Fx> blow</Hit>.
 ```
 
-Effects: `hit` (flashes red and gets knocked back), `shake`, `glow`, `rise`. Add one with a `.fx-<name>.play` animation in `src/components/Fx.astro`.
+Effects:
+
+| Effect | What it does |
+| --- | --- |
+| `hit` | flashes red and gets knocked back |
+| `shake` | a quick wobble |
+| `glow` | a soft yellow halo |
+| `rise` | a little hop |
+| `stretch` | letters spread out, like a slow wind-up |
+| `shout` | swells for a beat |
+| `whisper` | goes quiet, then comes back |
+| `freeze` | frosts over, then thaws |
+| `strike` | a pink line drawn through, then wiped away |
+| `wave` | letters ripple up one after another |
+| `drop` | letters fall into place |
+| `fire` | letters flicker through flame colours |
+| `type` | letters appear one at a time |
+| `scramble` | letters decode from random glyphs |
+| `count` | a number counts up from zero (`2,400`, `10k`, `3.5`) |
+
+Add one in `src/components/Fx.astro`: a `.fx-<name>.play` animation, plus its name in the `Effect` type (and in `letters` if it animates letter by letter).
 
 Wrap paragraphs in a scene for a full-screen atmosphere behind the text while they're being read:
 
@@ -111,22 +131,35 @@ It had been raining for three days...
 
 ## Narration
 
-The play button reads at about 250 words a minute. If a post has recorded narration, play uses that instead, and word effects fire as the voice says each word.
+Play speaks the post. It uses, in order:
 
-To record a post with [Underdog-Woof](https://huggingface.co/LoyalAI/Underdog-Woof):
+1. **Recorded narration**, if the post has some (below). Word effects fire on the exact word.
+2. **The browser's own voice**, otherwise. Quality depends on the reader's device; word effects follow the voice where the browser reports words, and an estimate where it doesn't.
+3. **Silent reading** at about 250 words a minute, in browsers without speech.
 
-1. Download the model into a folder next to this repo, for example `../underdog-woof`, and `pip install numpy`.
-2. Run `npm run dev`, then in another terminal:
+While play runs, buttons and links in the post are locked and triggers read as plain text.
 
-   ```sh
-   python scripts/narrate.py ni-no-kuni --model-dir ../underdog-woof --voice juno
-   ```
+### Record a post with Kokoro
 
-This writes `public/narration/<slug>/` (one mp3 per paragraph, or wav without ffmpeg) and `public/narration/<slug>.json` (clip paths and the time each word starts). Commit both. After editing a post, run it again: only the changed paragraphs are recorded. The browser console warns if a clip is out of date. `--fake` writes beeps instead of speech, for testing.
+[Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0) runs on the CPU and reports when each word starts. One-time setup, from the repo folder:
 
-The voice credit shows under the post title, because the model's CC BY-NC 4.0 licence requires attribution. That licence also means no commercial use. Files in `public/` are deployed even when their post is a draft, so record a draft only when you're happy for its audio to be reachable.
+```sh
+uv venv .venv --python 3.12
+uv pip install --python .venv/Scripts/python.exe kokoro soundfile
+```
 
-`src/scripts/narrator.ts` holds the `Narrator` interface, `TimedNarrator` and `AudioNarrator`. Another voice source only needs to report `onParagraph`, `onWord` and `onEnd`.
+Then run `npm run dev`, and in another terminal:
+
+```sh
+.venv/Scripts/python scripts/narrate.py ni-no-kuni                       # am_michael
+.venv/Scripts/python scripts/narrate.py ni-no-kuni --voice af_heart --speed 1.05
+```
+
+The first run downloads the model (about 330 MB). This writes `public/narration/<slug>/` (one mp3 per paragraph, or wav without ffmpeg) and `public/narration/<slug>.json` (clip paths and the time each word starts). Commit both. After editing a post, run it again: only changed paragraphs are recorded. The browser console warns if a clip is out of date. Narration for a draft is left out of production builds.
+
+`--engine underdog --model-dir ../underdog-woof` uses Underdog-Woof instead (CC BY-NC 4.0, no word timings), and `--engine fake` writes beeps for testing. The voice credit shows under the post title.
+
+`src/scripts/narrator.ts` holds the `Narrator` interface and the three narrators. Another voice source only needs to report `onParagraph`, `onWord` and `onEnd`.
 
 ## Deploy
 
