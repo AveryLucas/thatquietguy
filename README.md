@@ -155,7 +155,7 @@ Then run `npm run dev`, and in another terminal:
 .venv/Scripts/python scripts/narrate.py ni-no-kuni --voice af_heart --speed 1.05
 ```
 
-The first run downloads the model (about 330 MB). This writes `public/narration/<slug>/` (one mp3 per paragraph, or wav without ffmpeg) and `public/narration/<slug>.json` (clip paths and the time each word starts). Commit both. After editing a post, run it again: only changed paragraphs are recorded. The browser console warns if a clip is out of date. Narration for a draft is left out of production builds.
+The first run downloads the model (about 330 MB). This writes `public/narration/<slug>.mp3` (the whole post as one file, or wav without ffmpeg) and `public/narration/<slug>.json` (where each paragraph starts and when each word starts). Commit both. Each paragraph's clip is also cached in `.narration-cache/` (not committed), so after an edit only changed paragraphs are voiced again before the file is rejoined. `--force` records everything again. The browser console warns if a clip is out of date. Narration for a draft is left out of production builds.
 
 `--engine underdog --model-dir ../underdog-woof` uses Underdog-Woof instead (CC BY-NC 4.0, no word timings), and `--engine fake` writes beeps for testing. The voice credit shows under the post title.
 

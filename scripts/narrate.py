@@ -1,18 +1,18 @@
 """
-Record narration for a post, one clip per paragraph, with word timings.
+Record narration for a post as one continuous audio file, with word timings.
 
     npm run dev                                  # in another terminal
     .venv/Scripts/python scripts/narrate.py ni-no-kuni              # Kokoro (default)
     python scripts/narrate.py ni-no-kuni --engine underdog --model-dir ../underdog-woof
 
-Reads the post from the dev server (so drafts work), voices each paragraph
-sentence by sentence, and writes:
+Reads the post from the dev server (so drafts work), voices each paragraph,
+joins them, and writes:
 
-    public/narration/<slug>/<n>.mp3   (or .wav if ffmpeg isn't installed)
-    public/narration/<slug>.json      clip paths, text hashes, word start times
+    public/narration/<slug>.mp3    the whole post (or .wav if ffmpeg isn't installed)
+    public/narration/<slug>.json   where each paragraph starts, text hashes, word start times
 
-Paragraphs whose text hasn't changed since the last run are reused, so after
-an edit only the changed paragraphs are recorded again.
+Each paragraph's clip is also kept in .narration-cache/ (not committed), so
+after an edit only the changed paragraphs are voiced again before rejoining.
 
 Word timings: Kokoro reports when each word starts, so they're exact.
 Underdog doesn't, so its words are spread across each sentence by length.
@@ -28,6 +28,7 @@ GAP = 0.18  # silence between sentences voiced separately (Underdog, fake)
 LEAD = 0.04  # before the first word of a paragraph
 TRIM_BEFORE = 0.03  # Kokoro: keep this much before the first word of a chunk
 TRIM_AFTER = 0.12  # and this much after the last
+PARA_GAP = 0.35  # silence between paragraphs in the joined file
 
 
 class Paragraphs(HTMLParser):
@@ -64,6 +65,19 @@ class Paragraphs(HTMLParser):
     def handle_data(self, data):
         if self.current:
             self.current[1].append(data)
+
+
+def fetch_page(base, path):
+    """The dev server may listen on IPv6 only, so try localhost both ways."""
+    bases = [base]
+    if "//localhost" in base:
+        bases += [base.replace("//localhost", "//[::1]"), base.replace("//localhost", "//127.0.0.1")]
+    for i, b in enumerate(bases):
+        try:
+            return urllib.request.urlopen(b + path, timeout=30).read().decode("utf-8")
+        except OSError:
+            if i == len(bases) - 1:
+                raise
 
 
 def text_hash(words):
@@ -182,7 +196,7 @@ def main():
 
     import numpy as np
 
-    html = urllib.request.urlopen(f"{args.url}/words/{args.slug}").read().decode("utf-8")
+    html = fetch_page(args.url, f"/words/{args.slug}")
     parser = Paragraphs()
     parser.feed(html)
     paras = [p.split() for p in parser.out]
@@ -208,23 +222,22 @@ def main():
         voice = f"underdog:{name}"
         credit = f"{name.capitalize()}, a voice from Underdog-Woof by Loyal AI (CC BY-NC 4.0)"
 
-    out_dir = os.path.join("public", "narration", args.slug)
-    manifest_path = os.path.join("public", "narration", f"{args.slug}.json")
-    os.makedirs(out_dir, exist_ok=True)
-    old = {}
-    if os.path.exists(manifest_path) and not args.force:
-        prev = json.load(open(manifest_path, encoding="utf-8"))
-        if prev.get("voice") == voice:
-            old = {p["hash"]: p for p in prev["paragraphs"]}
-    ffmpeg = shutil.which("ffmpeg")
-    ext = "mp3" if ffmpeg else "wav"
-    entries = []
+    key = re.sub(r"[^\w.-]+", "_", voice)
+    cache = os.path.join(".narration-cache", args.slug, key)
+    os.makedirs(cache, exist_ok=True)
+    os.makedirs(os.path.join("public", "narration"), exist_ok=True)
+    if args.force:
+        for f in os.listdir(cache):
+            os.remove(os.path.join(cache, f))
 
+    clips = []  # (audio, word starts within the clip, hash)
     for i, words in enumerate(paras):
         h = text_hash(words)
-        src = f"/narration/{args.slug}/{i + 1}-{h}.{ext}"
-        if h in old and os.path.exists("public" + old[h]["src"]):
-            entries.append(old[h])
+        wav, meta = os.path.join(cache, f"{h}.wav"), os.path.join(cache, f"{h}.json")
+        if os.path.exists(wav) and os.path.exists(meta):
+            with wave.open(wav) as f:
+                audio = np.frombuffer(f.readframes(f.getnframes()), "<i2").astype("float32") / 32767
+            clips.append((audio, json.load(open(meta))["words"], h))
             print(f"{i + 1}/{len(paras)} unchanged")
             continue
         chunks, starts, t = [np.zeros(int(RATE * LEAD), "float32")], [], LEAD
@@ -237,24 +250,39 @@ def main():
             gap = 0.0 if engine == "kokoro" else GAP
             chunks += [audio, np.zeros(int(RATE * gap), "float32")]
             t += dur + gap
-        wav_path = os.path.join(out_dir, f"{i + 1}-{h}.wav")
-        save_wav(wav_path, np.concatenate(chunks))
-        if ffmpeg:
-            subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-i", wav_path, "-ac", "1", "-b:a", "64k", wav_path[:-3] + "mp3"], check=True)
-            os.remove(wav_path)
-        entries.append({"src": src, "hash": h, "words": starts})
+        audio = np.concatenate(chunks)
+        save_wav(wav, audio)
+        json.dump({"words": starts}, open(meta, "w"))
+        clips.append((audio, starts, h))
         print(f"{i + 1}/{len(paras)} recorded ({t:.1f}s)")
 
-    # Remove clips that no paragraph uses any more.
-    keep = {os.path.basename(e["src"]) for e in entries}
-    for f in os.listdir(out_dir):
+    # Join the paragraphs into one file and note where each one starts.
+    gap = np.zeros(int(RATE * PARA_GAP), "float32")
+    parts, entries, t = [], [], 0.0
+    for audio, words, h in clips:
+        entries.append({"start": round(t, 3), "hash": h, "words": [round(t + w, 3) for w in words]})
+        parts += [audio, gap]
+        t += (len(audio) + len(gap)) / RATE
+    ffmpeg = shutil.which("ffmpeg")
+    ext = "mp3" if ffmpeg else "wav"
+    base = os.path.join("public", "narration", args.slug)
+    save_wav(base + ".wav", np.concatenate(parts))
+    if ffmpeg:
+        subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-i", base + ".wav", "-ac", "1", "-b:a", "64k", base + ".mp3"], check=True)
+        os.remove(base + ".wav")
+    elif os.path.exists(base + ".mp3"):
+        os.remove(base + ".mp3")
+
+    # Clean up the old one-file-per-paragraph layout and unused cached clips.
+    shutil.rmtree(base, ignore_errors=True)
+    keep = {f"{h}.{x}" for _, _, h in clips for x in ("wav", "json")}
+    for f in os.listdir(cache):
         if f not in keep:
-            os.remove(os.path.join(out_dir, f))
+            os.remove(os.path.join(cache, f))
 
-    with open(manifest_path, "w", encoding="utf-8") as f:
-        json.dump({"voice": voice, "credit": credit, "paragraphs": entries}, f, indent=1)
-    print(f"Wrote {manifest_path} ({len(entries)} paragraphs, {ext}).")
-
+    with open(base + ".json", "w", encoding="utf-8") as f:
+        json.dump({"voice": voice, "credit": credit, "src": f"/narration/{args.slug}.{ext}", "paragraphs": entries}, f, indent=1)
+    print(f"Wrote {base}.{ext} ({t / 60:.1f} min) and {base}.json.")
 
 if __name__ == "__main__":
     main()

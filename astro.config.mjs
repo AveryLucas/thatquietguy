@@ -17,6 +17,7 @@ const dropDraftNarration = {
         const slug = file.replace(/\.mdx$/, "");
         rmSync(`${out}narration/${slug}`, { recursive: true, force: true });
         rmSync(`${out}narration/${slug}.json`, { force: true });
+        for (const ext of ["mp3", "wav"]) rmSync(`${out}narration/${slug}.${ext}`, { force: true });
         logger.info(`left out narration for draft "${slug}"`);
       }
     },

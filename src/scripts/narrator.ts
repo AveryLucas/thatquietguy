@@ -75,7 +75,11 @@ export class TimedNarrator implements Narrator {
  */
 export interface NarrationManifest {
   voice: string;
-  paragraphs: { src: string; hash: string; words: number[] }[];
+  credit?: string;
+  /** One audio file for the whole post. */
+  src: string;
+  /** Where each paragraph starts in the file, and when each of its words starts (seconds). */
+  paragraphs: { start: number; hash: string; words: number[] }[];
 }
 
 /** Same hash as scripts/narrate.py, so stale clips can be spotted. */
@@ -86,18 +90,26 @@ export function textHash(s: string) {
   return h.toString(36);
 }
 
-/** Plays the recorded clips and reports words from the audio's clock. */
+/**
+ * Plays the post's recording, one continuous file, and reports paragraphs and
+ * words from the audio's clock. Jumping to a paragraph seeks within the file.
+ */
 export class AudioNarrator implements Narrator {
   playing = false;
   private at = 0;
+  private last = -1; // last word reported in paragraph `at`
   private frame = 0;
   private audio = new Audio();
-  private warm = new Audio(); // loads the next clip early, so paragraphs follow without a pause
-  private check = () => {};
 
   constructor(private manifest: NarrationManifest, private paragraphs: HTMLElement[], private events: NarratorEvents) {
     this.audio.preload = "auto";
-    this.audio.addEventListener("ended", () => this.next());
+    this.audio.src = manifest.src;
+    this.audio.addEventListener("ended", () => {
+      if (!this.playing) return;
+      this.check();
+      this.stop();
+      this.events.onEnd();
+    });
     // Animation frames give smooth timing; timeupdate keeps words coming if frames pause.
     this.audio.addEventListener("timeupdate", () => this.check());
     manifest.paragraphs.forEach((p, i) => {
@@ -111,7 +123,14 @@ export class AudioNarrator implements Narrator {
     this.stop();
     this.playing = true;
     this.at = i;
-    this.start();
+    this.last = -1;
+    this.audio.currentTime = this.manifest.paragraphs[i].start;
+    this.audio.play().catch(() => this.stop());
+    const tick = () => {
+      this.check();
+      if (this.playing) this.frame = requestAnimationFrame(tick);
+    };
+    this.frame = requestAnimationFrame(tick);
   }
 
   stop() {
@@ -120,43 +139,28 @@ export class AudioNarrator implements Narrator {
     cancelAnimationFrame(this.frame);
   }
 
-  private start() {
-    const i = this.at, clip = this.manifest.paragraphs[i];
-    const count = wordsOf(this.paragraphs[i]).length;
-    // If the words were counted differently, map them proportionally.
-    const scale = clip.words.length ? count / clip.words.length : 1;
-    let last = -1;
-    this.audio.src = clip.src;
-    this.audio.currentTime = 0;
-    this.audio.play().catch(() => this.stop());
-    const next = this.manifest.paragraphs[i + 1];
-    if (next) { this.warm.preload = "auto"; this.warm.src = next.src; }
-    this.check = () => {
-      if (!this.playing || this.at !== i) return;
-      const t = this.audio.currentTime;
-      let k = -1;
-      while (k + 1 < clip.words.length && clip.words[k + 1] <= t) k++;
-      const w = Math.min(count - 1, Math.floor(k * scale));
-      while (last < w) this.events.onWord(i, ++last);
-    };
-    const tick = () => {
-      this.check();
-      if (this.playing) this.frame = requestAnimationFrame(tick);
-    };
-    this.frame = requestAnimationFrame(tick);
+  private check() {
+    if (!this.playing) return;
+    const t = this.audio.currentTime, ps = this.manifest.paragraphs;
+    // Moved into the next paragraph: finish this one's words, then follow.
+    while (this.at + 1 < ps.length && ps[this.at + 1].start <= t) {
+      this.emitUpTo(Infinity);
+      this.at++;
+      this.last = -1;
+      this.events.onParagraph(this.at);
+    }
+    this.emitUpTo(t);
   }
 
-  private next() {
-    if (!this.playing) return;
-    cancelAnimationFrame(this.frame);
-    if (this.at >= this.paragraphs.length - 1) {
-      this.stop();
-      this.events.onEnd();
-      return;
-    }
-    this.at++;
-    this.events.onParagraph(this.at);
-    this.start();
+  private emitUpTo(t: number) {
+    const i = this.at, words = this.manifest.paragraphs[i].words;
+    const count = wordsOf(this.paragraphs[i]).length;
+    // If the words were counted differently, map them proportionally.
+    const scale = words.length ? count / words.length : 1;
+    let k = -1;
+    while (k + 1 < words.length && words[k + 1] <= t) k++;
+    const w = Math.min(count - 1, Math.floor(k * scale));
+    while (this.last < w) this.events.onWord(i, ++this.last);
   }
 }
 
