@@ -92,6 +92,7 @@ export class AudioNarrator implements Narrator {
   private at = 0;
   private frame = 0;
   private audio = new Audio();
+  private warm = new Audio(); // loads the next clip early, so paragraphs follow without a pause
   private check = () => {};
 
   constructor(private manifest: NarrationManifest, private paragraphs: HTMLElement[], private events: NarratorEvents) {
@@ -128,6 +129,8 @@ export class AudioNarrator implements Narrator {
     this.audio.src = clip.src;
     this.audio.currentTime = 0;
     this.audio.play().catch(() => this.stop());
+    const next = this.manifest.paragraphs[i + 1];
+    if (next) { this.warm.preload = "auto"; this.warm.src = next.src; }
     this.check = () => {
       if (!this.playing || this.at !== i) return;
       const t = this.audio.currentTime;

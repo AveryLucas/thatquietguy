@@ -24,8 +24,10 @@ import argparse, json, math, os, re, shutil, struct, subprocess, sys, urllib.req
 from html.parser import HTMLParser
 
 RATE = 24000
-GAP = 0.22  # seconds of silence between sentences
-LEAD = 0.12  # before the first sentence
+GAP = 0.18  # silence between sentences voiced separately (Underdog, fake)
+LEAD = 0.04  # before the first word of a paragraph
+TRIM_BEFORE = 0.03  # Kokoro: keep this much before the first word of a chunk
+TRIM_AFTER = 0.12  # and this much after the last
 
 
 class Paragraphs(HTMLParser):
@@ -110,6 +112,15 @@ def kokoro_engine(voice, speed):
     def say(words):
         audio, groups, offset = [], [], 0.0
         for r in pipe(" ".join(words), voice=voice, speed=speed, split_pattern=None):
+            a = r.audio.numpy() if hasattr(r.audio, "numpy") else np.asarray(r.audio)
+            a = a.astype("float32")
+            # Kokoro pads each chunk with silence; cut it to just before the
+            # first word and just after the last one.
+            starts = [t.start_ts for t in r.tokens if t.start_ts is not None]
+            ends = [t.end_ts for t in r.tokens if t.end_ts is not None]
+            cut0 = max(0.0, min(starts) - TRIM_BEFORE) if starts else 0.0
+            cut1 = min(len(a) / RATE, max(ends) + TRIM_AFTER) if ends else len(a) / RATE
+            a = a[int(cut0 * RATE) : int(cut1 * RATE)]
             # Tokens split off punctuation; regroup them by whitespace into words.
             group = None
             for t in r.tokens:
@@ -117,14 +128,13 @@ def kokoro_engine(voice, speed):
                     group = {"text": "", "start": None}
                 group["text"] += t.text
                 if group["start"] is None and t.start_ts is not None:
-                    group["start"] = offset + t.start_ts
+                    group["start"] = offset + max(0.0, t.start_ts - cut0)
                 if t.whitespace:
                     groups.append(group)
                     group = None
             if group:
                 groups.append(group)
-            a = r.audio.numpy() if hasattr(r.audio, "numpy") else np.asarray(r.audio)
-            audio.append(a.astype("float32"))
+            audio.append(a)
             offset += len(a) / RATE
         clip = np.concatenate(audio) if audio else np.zeros(1, "float32")
         dur = len(clip) / RATE
@@ -218,12 +228,15 @@ def main():
             print(f"{i + 1}/{len(paras)} unchanged")
             continue
         chunks, starts, t = [np.zeros(int(RATE * LEAD), "float32")], [], LEAD
-        for sent in sentences(words):
+        # Kokoro voices a whole paragraph at once, so it paces the sentences
+        # itself; the others go sentence by sentence.
+        for sent in [words] if engine == "kokoro" else sentences(words):
             audio, rel = say(sent)
             dur = len(audio) / RATE
             starts += [round(t + r, 3) for r in rel]
-            chunks += [audio, np.zeros(int(RATE * GAP), "float32")]
-            t += dur + GAP
+            gap = 0.0 if engine == "kokoro" else GAP
+            chunks += [audio, np.zeros(int(RATE * gap), "float32")]
+            t += dur + gap
         wav_path = os.path.join(out_dir, f"{i + 1}-{h}.wav")
         save_wav(wav_path, np.concatenate(chunks))
         if ffmpeg:
