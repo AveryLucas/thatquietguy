@@ -83,6 +83,8 @@ Now imagine <Hit target="all">your entire roster</Hit> took it too.
 </HealthBars>
 ```
 
+Each `<Hit>` lands on its own when the reader reaches it (scrolling past it, or the narrator saying it), and can still be clicked. To make any element of your own react the same way, give it a `data-reach` attribute and listen for the `fx:reach` event on it.
+
 Leave blank lines inside the wrapper so the text stays real paragraphs that the reader can highlight. Anything inside a `<figure>` is skipped by the highlight. Keep the text readable with JavaScript off: scripts should only add behaviour.
 
 ## Word effects and scenes

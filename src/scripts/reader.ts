@@ -7,7 +7,7 @@ import { TimedNarrator, AudioNarrator, type Narrator, type NarratorEvents, type 
  *
  * Events for effects:
  * - document "reader:paragraph" { index, el } when the current paragraph changes.
- * - "fx:reach" on each [data-fx] element when the reader reaches it: as its
+ * - "fx:reach" on each [data-fx] or [data-reach] element when the reader reaches it: as its
  *   line crosses the reading line while scrolling, or as the narrator says it.
  */
 const article = document.querySelector<HTMLElement>(".prose");
@@ -26,7 +26,7 @@ if (article) {
   $("controls").hidden = false;
 
   // Each effect knows its paragraph and the index of its first word there.
-  const fxs = [...article.querySelectorAll<HTMLElement>("[data-fx]")].flatMap((el) => {
+  const fxs = [...article.querySelectorAll<HTMLElement>("[data-fx], [data-reach]")].flatMap((el) => {
     const p = ps.findIndex((q) => q.contains(el));
     if (p < 0) return [];
     const r = document.createRange();

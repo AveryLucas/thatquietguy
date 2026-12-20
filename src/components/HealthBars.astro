@@ -44,12 +44,18 @@ for (const demo of document.querySelectorAll<HTMLElement>(".demo[data-health]"))
     r.querySelector<HTMLElement>("i")!.style.width = hp[i] + "%";
     r.querySelector(".hp")!.textContent = String(hp[i]);
   });
+  const hit = (target?: string) => {
+    if (target === "first") set(rows.map((_, i) => (i === 0 ? low : 100)));
+    else if (target === "all") set(rows.map(() => low));
+  };
   demo.addEventListener("click", (e) => {
     const btn = (e.target as HTMLElement).closest("button");
     if (!btn) return;
     if (btn.classList.contains("heal")) set(rows.map(() => 100));
-    else if (btn.dataset.hit === "first") set(rows.map((_, i) => (i === 0 ? low : 100)));
-    else if (btn.dataset.hit === "all") set(rows.map(() => low));
+    else hit(btn.dataset.hit);
   });
+  // The reader reached the words: the hit lands on its own.
+  for (const btn of demo.querySelectorAll<HTMLElement>("[data-hit]"))
+    btn.addEventListener("fx:reach", () => hit(btn.dataset.hit));
 }
 </script>

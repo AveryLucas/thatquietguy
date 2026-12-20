@@ -1,9 +1,12 @@
 ---
-/** Inline trigger inside <HealthBars>: deals damage to the first member or all of them. */
+/**
+ * Inline trigger inside <HealthBars>: deals damage to the first member or all
+ * of them, when clicked or when the reader reaches these words.
+ */
 interface Props { target: "first" | "all" }
 const { target } = Astro.props;
 ---
-<button type="button" class="hit" data-hit={target}><slot /></button>
+<button type="button" class="hit" data-hit={target} data-reach><slot /></button>
 <style>
 .hit{font-weight:600;color:var(--violet);text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
 </style>
