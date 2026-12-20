@@ -30,7 +30,8 @@ figure{margin:0 0 34px;background:var(--yellow);color:#111;padding:20px}
 .track{height:12px;background:#0002}.track i{display:block;height:100%;width:100%;background:#111;transition:width .5s}
 .row.low .track i{background:#d6005f}.row.low{animation:sh .35s}
 @keyframes sh{25%{transform:translateX(-7px)}50%{transform:translateX(6px)}75%{transform:translateX(-3px)}}
-.heal{margin-top:8px;min-height:44px;font-size:14px;font-weight:600;text-decoration:underline}
+.heal{margin-top:8px;min-height:44px;font-size:14px;font-weight:600;text-decoration:underline;transition:opacity .3s}
+:global(.guided) .heal{opacity:.4;cursor:default}
 @media(min-width:1180px){figure{position:absolute;right:calc(100% + 36px);top:0;width:250px}}
 </style>
 <script>

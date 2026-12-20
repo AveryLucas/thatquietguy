@@ -53,7 +53,29 @@ if (article) {
     scrollTo({ top: scrollY + r.top - Math.max(90, (innerHeight - r.height) / 2), behavior: calm ? "auto" : "smooth" });
   };
 
+  // While play is running, everything clickable in the post is locked and
+  // styled as plain text, so nothing can interrupt or change the reading.
+  const lockable = [...article.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea")];
+  const guide = (on: boolean) => {
+    article.classList.toggle("guided", on);
+    for (const el of lockable) {
+      if ("disabled" in el) {
+        if (on) { el.dataset.wasDisabled = String((el as HTMLButtonElement).disabled); (el as HTMLButtonElement).disabled = true; }
+        else if (el.dataset.wasDisabled) { (el as HTMLButtonElement).disabled = el.dataset.wasDisabled === "true"; delete el.dataset.wasDisabled; }
+      } else if (on) {
+        el.dataset.tabindex = el.getAttribute("tabindex") ?? "";
+        el.setAttribute("tabindex", "-1");
+        el.setAttribute("aria-disabled", "true");
+      } else if (el.dataset.tabindex !== undefined) {
+        if (el.dataset.tabindex) el.setAttribute("tabindex", el.dataset.tabindex); else el.removeAttribute("tabindex");
+        el.removeAttribute("aria-disabled");
+        delete el.dataset.tabindex;
+      }
+    }
+  };
+
   const setIcon = (playing: boolean) => {
+    guide(playing);
     icon.setAttribute("d", playing ? PAUSE : PLAY);
     play.setAttribute("aria-label", playing ? "Pause" : "Play");
   };
