@@ -114,6 +114,8 @@ function scramble(el: HTMLElement) {
     if (t < settle + chs.length * per) requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
+  // Frames pause in background tabs; make sure the real word comes back.
+  setTimeout(() => chs.forEach((c, k) => (c.textContent = real[k])), settle + chs.length * per + 50);
 }
 
 /** Counts a number up from zero, keeping its commas, decimals and suffix. */
@@ -137,6 +139,7 @@ function count(el: HTMLElement) {
     else el.textContent = text;
   };
   requestAnimationFrame(tick);
+  setTimeout(() => (el.textContent = text), dur + 50); // in case frames pause
 }
 
 for (const el of document.querySelectorAll<HTMLElement>("[data-fx]")) {

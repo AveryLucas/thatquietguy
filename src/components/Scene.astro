@@ -33,8 +33,20 @@ if (scenes.length && !calm) {
 
   type Drop = { x: number; y: number; len: number; speed: number };
   let drops: Drop[] = [], w = 0, h = 0, level = 0, target = 0, strength = 0.6, frame = 0, last = 0;
+  // Effects stay faint over the text column and stronger in the margins.
+  const FADE_PX = 140;
+  let colLeft = 0, colRight = 0, OVER_TEXT = 0.3;
+  const presence = (x: number) => {
+    const d = Math.max(colLeft - x, x - colRight, 0);
+    return OVER_TEXT + (1 - OVER_TEXT) * Math.min(1, d / FADE_PX);
+  };
 
   const resize = () => {
+    const col = document.querySelector(".read")?.getBoundingClientRect();
+    colLeft = col?.left ?? 0;
+    colRight = col?.right ?? innerWidth;
+    // On phones the text fills the screen, so let a little more through.
+    OVER_TEXT = colRight - colLeft > innerWidth * 0.8 ? 0.5 : 0.3;
     const d = devicePixelRatio || 1;
     w = innerWidth; h = innerHeight;
     cv.width = w * d; cv.height = h * d;
@@ -60,7 +72,7 @@ if (scenes.length && !calm) {
       d.y += d.speed * 14 * dt;
       d.x -= d.speed * 3 * dt;
       if (d.y > h) { d.y = -d.len; d.x = Math.random() * (w + 200); }
-      c.globalAlpha = level * (0.12 + d.speed * 0.12);
+      c.globalAlpha = level * (0.3 + d.speed * 0.3) * presence(d.x);
       c.lineWidth = d.speed > 1 ? 1.4 : 1;
       c.beginPath();
       c.moveTo(d.x, d.y);
