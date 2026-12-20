@@ -1,0 +1,92 @@
+---
+/**
+ * Wrap paragraphs to give them a full-screen atmosphere while they're being
+ * read. It fades in when the reader enters, out when they leave, and sits
+ * behind the text so it never covers a word.
+ *
+ *   <Scene effect="rain">
+ *
+ *   It had been raining for three days...
+ *
+ *   </Scene>
+ *
+ * Effects: rain. Reduced motion turns scenes off.
+ */
+interface Props {
+  effect: "rain";
+  /** 0 to 1: how heavy. */
+  strength?: number;
+}
+const { effect, strength = 0.6 } = Astro.props;
+---
+<div class="scene" data-scene={effect} data-strength={strength}><slot /></div>
+<script>
+const scenes = [...document.querySelectorAll<HTMLElement>("[data-scene]")];
+const calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
+
+if (scenes.length && !calm) {
+  const cv = document.createElement("canvas");
+  cv.setAttribute("aria-hidden", "true");
+  cv.style.cssText = "position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none";
+  document.body.prepend(cv);
+  const c = cv.getContext("2d")!;
+
+  type Drop = { x: number; y: number; len: number; speed: number };
+  let drops: Drop[] = [], w = 0, h = 0, level = 0, target = 0, strength = 0.6, frame = 0, last = 0;
+
+  const resize = () => {
+    const d = devicePixelRatio || 1;
+    w = innerWidth; h = innerHeight;
+    cv.width = w * d; cv.height = h * d;
+    c.setTransform(d, 0, 0, d, 0, 0);
+    const n = Math.round((w * h) / 2600);
+    drops = Array.from({ length: n }, () => ({
+      x: Math.random() * (w + 200), y: Math.random() * h,
+      len: 10 + Math.random() * 16, speed: 0.6 + Math.random() * 0.6,
+    }));
+  };
+
+  const draw = (now: number) => {
+    const dt = Math.min(50, now - (last || now)) / 16.7;
+    last = now;
+    level += (target - level) * 0.04 * dt; // fade in and out over about a second
+    c.clearRect(0, 0, w, h);
+    const ink = getComputedStyle(document.body).color;
+    c.strokeStyle = ink;
+    c.lineCap = "round";
+    const shown = Math.round(drops.length * strength);
+    for (let i = 0; i < shown; i++) {
+      const d = drops[i];
+      d.y += d.speed * 14 * dt;
+      d.x -= d.speed * 3 * dt;
+      if (d.y > h) { d.y = -d.len; d.x = Math.random() * (w + 200); }
+      c.globalAlpha = level * (0.12 + d.speed * 0.12);
+      c.lineWidth = d.speed > 1 ? 1.4 : 1;
+      c.beginPath();
+      c.moveTo(d.x, d.y);
+      c.lineTo(d.x - d.len * 0.2, d.y + d.len);
+      c.stroke();
+    }
+    if (target > 0 || level > 0.005) frame = requestAnimationFrame(draw);
+    else { c.clearRect(0, 0, w, h); frame = 0; last = 0; }
+  };
+
+  const start = () => { if (!frame && !document.hidden) frame = requestAnimationFrame(draw); };
+
+  document.addEventListener("reader:paragraph", (e) => {
+    const el = (e as CustomEvent<{ el: HTMLElement }>).detail.el;
+    const scene = scenes.find((s) => s.contains(el));
+    target = scene ? 1 : 0;
+    if (scene) strength = Math.max(0, Math.min(1, Number(scene.dataset.strength) || 0.6));
+    start();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { cancelAnimationFrame(frame); frame = 0; last = 0; } else start();
+  });
+  addEventListener("resize", resize);
+  resize();
+  // In case the reader marked a paragraph before this script ran.
+  const current = document.querySelector(".t.on");
+  if (current) document.dispatchEvent(new CustomEvent("reader:paragraph", { detail: { el: current } }));
+}
+</script>

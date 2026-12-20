@@ -1,9 +1,14 @@
-import { TimedNarrator, type Narrator } from "./narrator";
+import { TimedNarrator, AudioNarrator, type Narrator, type NarratorEvents, type NarrationManifest } from "./narrator";
 
 /**
  * Works on any post: every paragraph or list item in .prose is a stop.
  * The current one turns dark, the rest stay gray. Text inside a
  * <figure> (like the health bars panel) is skipped.
+ *
+ * Events for effects:
+ * - document "reader:paragraph" { index, el } when the current paragraph changes.
+ * - "fx:reach" on each [data-fx] element when the reader reaches it: as its
+ *   line crosses the reading line while scrolling, or as the narrator says it.
  */
 const article = document.querySelector<HTMLElement>(".prose");
 if (article) {
@@ -14,15 +19,30 @@ if (article) {
   );
   const prog = $("prog"), play = $("play"), icon = $("icon");
   const PLAY = "M6 4l14 8-14 8z", PAUSE = "M6 4h4v16H6zM14 4h4v16h-4z";
-  let at = 0, locked = false;
+  let at = -1, locked = false;
 
   ps.forEach((p) => p.classList.add("t"));
   article.classList.add("reading");
   $("controls").hidden = false;
 
+  // Each effect knows its paragraph and the index of its first word there.
+  const fxs = [...article.querySelectorAll<HTMLElement>("[data-fx]")].flatMap((el) => {
+    const p = ps.findIndex((q) => q.contains(el));
+    if (p < 0) return [];
+    const r = document.createRange();
+    r.setStart(ps[p], 0);
+    r.setEndBefore(el);
+    const before = r.toString();
+    const n = before.split(/\s+/).filter(Boolean).length;
+    return [{ el, p, w: /\S$/.test(before) ? Math.max(0, n - 1) : n, below: true }];
+  });
+  const reach = (el: HTMLElement) => el.dispatchEvent(new CustomEvent("fx:reach"));
+
   const mark = (i: number) => {
+    if (i === at) return;
     at = i;
     ps.forEach((p, k) => p.classList.toggle("on", k === i));
+    document.dispatchEvent(new CustomEvent("reader:paragraph", { detail: { index: i, el: ps[i] } }));
   };
 
   const go = (i: number) => {
@@ -38,16 +58,41 @@ if (article) {
     play.setAttribute("aria-label", playing ? "Pause" : "Play");
   };
 
-  const narrator: Narrator = new TimedNarrator(ps, { onParagraph: go, onEnd: () => setIcon(false) });
+  const events: NarratorEvents = {
+    onParagraph: go,
+    onWord: (i, w) => fxs.forEach((f) => f.p === i && f.w === w && reach(f.el)),
+    onEnd: () => setIcon(false),
+  };
+  let narrator: Narrator = new TimedNarrator(ps, events);
   const stop = () => { narrator.stop(); setIcon(false); };
+
+  // Recorded narration, if this post has it, replaces the timer.
+  const src = article.dataset.narration;
+  if (src)
+    fetch(src)
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then((m: NarrationManifest) => {
+        if (m.paragraphs.length !== ps.length)
+          return console.warn(`[narration] ${m.paragraphs.length} clips for ${ps.length} paragraphs. Using the timer.`);
+        if (!narrator.playing) narrator = new AudioNarrator(m, ps, events);
+        play.dataset.voice = m.voice;
+      })
+      .catch((e) => console.warn("[narration] not loaded:", e));
+
+  const readingLine = (q: number) => innerHeight * (0.3 + 0.3 * q);
 
   const onScroll = () => {
     const e = document.documentElement, max = e.scrollHeight - innerHeight;
     const q = max > 0 ? Math.min(1, scrollY / max) : 0;
     prog.style.transform = `scaleX(${q})`;
+    const y = readingLine(q);
+    // While scrolling by hand, an effect plays when its line passes the reading line.
+    for (const f of fxs) {
+      const below = f.el.getBoundingClientRect().top > y;
+      if (f.below && !below && !narrator.playing) reach(f.el);
+      f.below = below;
+    }
     if (locked) return;
-    // The reading line drifts down the screen as you near the end, so the last paragraphs can be reached.
-    const y = innerHeight * (0.3 + 0.3 * q);
     let best = 0, bd = Infinity;
     ps.forEach((p, i) => {
       const r = p.getBoundingClientRect();
@@ -60,7 +105,7 @@ if (article) {
   play.addEventListener("click", () => {
     if (narrator.playing) return stop();
     setIcon(true);
-    go(at);
+    go(Math.max(0, at));
     narrator.play(at);
   });
   $("next").addEventListener("click", () => { go(at + 1); if (narrator.playing) narrator.play(at); });
@@ -74,5 +119,7 @@ if (article) {
   addEventListener("pointerdown", (e) => { if (e.target === document.documentElement) take(); });
   addEventListener("scroll", onScroll, { passive: true });
   addEventListener("resize", onScroll);
+  // First pass records where everything is without playing anything.
+  for (const f of fxs) f.below = f.el.getBoundingClientRect().top > readingLine(0);
   onScroll();
 }

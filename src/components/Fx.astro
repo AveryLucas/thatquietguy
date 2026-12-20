@@ -1,0 +1,44 @@
+---
+/**
+ * A word effect that plays when the reader reaches the word, by scrolling
+ * or by narration. The words themselves never change, so it reads the same
+ * with JavaScript off or with a screen reader.
+ *
+ *   <Fx effect="hit">critical</Fx>
+ *
+ * Effects: hit (flashes red and gets knocked back), shake, glow, rise.
+ * Add one by writing a .fx-<name>.play rule below.
+ */
+interface Props { effect: "hit" | "shake" | "glow" | "rise" }
+const { effect } = Astro.props;
+---
+<span class={`fx fx-${effect}`} data-fx={effect}><slot /></span>
+<style is:global>
+.fx{display:inline-block;transform-origin:30% 80%}
+.fx-hit.play{animation:fx-hit .7s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes fx-hit{
+  0%{color:inherit}
+  8%{color:#ff2d55;transform:translate(7px,-3px) rotate(7deg) scale(1.08)}
+  30%{color:#d6005f;transform:translate(-2px,0) rotate(-2deg)}
+  55%{transform:translate(1px,0) rotate(.6deg)}
+  100%{color:inherit;transform:none}}
+.fx-shake.play{animation:fx-shake .45s ease-out}
+@keyframes fx-shake{20%{transform:translateX(-3px) rotate(-2deg)}40%{transform:translateX(3px) rotate(2deg)}60%{transform:translateX(-2px)}80%{transform:translateX(1px)}}
+.fx-glow.play{animation:fx-glow 1.6s ease-out}
+@keyframes fx-glow{20%{text-shadow:0 0 .5em var(--yellow);color:var(--ink)}100%{text-shadow:none}}
+.fx-rise.play{animation:fx-rise .8s cubic-bezier(.3,1.4,.5,1)}
+@keyframes fx-rise{30%{transform:translateY(-.35em)}100%{transform:none}}
+/* Reduced motion: no movement, just a lasting colour once reached. */
+@media (prefers-reduced-motion:reduce){.fx.reached{color:var(--pink)}}
+</style>
+<script>
+for (const el of document.querySelectorAll<HTMLElement>("[data-fx]")) {
+  el.addEventListener("fx:reach", () => {
+    el.classList.add("reached");
+    el.classList.remove("play");
+    void el.offsetWidth; // restart if it's already playing
+    el.classList.add("play");
+  });
+  el.addEventListener("animationend", () => el.classList.remove("play"));
+}
+</script>

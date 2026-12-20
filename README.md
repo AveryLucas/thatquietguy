@@ -85,9 +85,46 @@ Now imagine <Hit target="all">your entire roster</Hit> took it too.
 
 Leave blank lines inside the wrapper so the text stays real paragraphs that the reader can highlight. Anything inside a `<figure>` is skipped by the highlight. Keep the text readable with JavaScript off: scripts should only add behaviour.
 
-## Narration later
+## Word effects and scenes
 
-`src/scripts/narrator.ts` defines the `Narrator` interface the play controls use. `TimedNarrator` moves at reading speed. To use recorded audio, write an `AudioNarrator` that plays one clip per paragraph and calls `onParagraph(i + 1)` when each clip ends, then swap it in `src/scripts/reader.ts`.
+Wrap a word to give it an effect when the reader reaches it, either by scrolling (its line passes the reading line) or by narration (the voice says it):
+
+```mdx
+Torchic <Hit target="first">lands a <Fx effect="hit">critical</Fx> blow</Hit>.
+```
+
+Effects: `hit` (flashes red and gets knocked back), `shake`, `glow`, `rise`. Add one with a `.fx-<name>.play` animation in `src/components/Fx.astro`.
+
+Wrap paragraphs in a scene for a full-screen atmosphere behind the text while they're being read:
+
+```mdx
+<Scene effect="rain" strength={0.6}>
+
+It had been raining for three days...
+
+</Scene>
+```
+
+`strength` runs from 0 to 1. With reduced motion, words don't move (they just turn pink once reached) and scenes don't run. With JavaScript off, everything is plain text. The draft post `effects-sampler.mdx` shows every effect; open it in `npm run dev`.
+
+## Narration
+
+The play button reads at about 250 words a minute. If a post has recorded narration, play uses that instead, and word effects fire as the voice says each word.
+
+To record a post with [Underdog-Woof](https://huggingface.co/LoyalAI/Underdog-Woof):
+
+1. Download the model into a folder next to this repo, for example `../underdog-woof`, and `pip install numpy`.
+2. Run `npm run dev`, then in another terminal:
+
+   ```sh
+   python scripts/narrate.py ni-no-kuni --model-dir ../underdog-woof --voice juno
+   ```
+
+This writes `public/narration/<slug>/` (one mp3 per paragraph, or wav without ffmpeg) and `public/narration/<slug>.json` (clip paths and the time each word starts). Commit both. After editing a post, run it again: only the changed paragraphs are recorded. The browser console warns if a clip is out of date. `--fake` writes beeps instead of speech, for testing.
+
+The voice credit shows under the post title, because the model's CC BY-NC 4.0 licence requires attribution. That licence also means no commercial use. Files in `public/` are deployed even when their post is a draft, so record a draft only when you're happy for its audio to be reachable.
+
+`src/scripts/narrator.ts` holds the `Narrator` interface, `TimedNarrator` and `AudioNarrator`. Another voice source only needs to report `onParagraph`, `onWord` and `onEnd`.
 
 ## Deploy
 
