@@ -25,21 +25,24 @@ const scenes = [...document.querySelectorAll<HTMLElement>("[data-scene]")];
 const calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
 
 if (scenes.length && !calm) {
-  const cv = document.createElement("canvas");
-  cv.setAttribute("aria-hidden", "true");
-  cv.style.cssText = "position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none";
-  document.body.prepend(cv);
-  const c = cv.getContext("2d")!;
+  // Two layers behind the text: sharp rain in the margins, blurred rain behind
+  // the text column, cross-faded at the column's edges.
+  const layer = (blur: number) => {
+    const cv = document.createElement("canvas");
+    cv.setAttribute("aria-hidden", "true");
+    cv.style.cssText = `position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none${blur ? `;filter:blur(${blur}px)` : ""}`;
+    document.body.prepend(cv);
+    return { cv, c: cv.getContext("2d")! };
+  };
+  const sharp = layer(0), soft = layer(2.5);
 
   type Drop = { x: number; y: number; len: number; speed: number };
-  let drops: Drop[] = [], w = 0, h = 0, level = 0, target = 0, strength = 0.6, frame = 0, last = 0;
-  // Effects stay faint over the text column and stronger in the margins.
+  type Bit = { x: number; y: number; vx: number; vy: number; age: number; life: number; ring: boolean };
+  let drops: Drop[] = [], bits: Bit[] = [], w = 0, h = 0, level = 0, target = 0, strength = 0.6, frame = 0, last = 0;
   const FADE_PX = 140;
   let colLeft = 0, colRight = 0, OVER_TEXT = 0.3;
-  const presence = (x: number) => {
-    const d = Math.max(colLeft - x, x - colRight, 0);
-    return OVER_TEXT + (1 - OVER_TEXT) * Math.min(1, d / FADE_PX);
-  };
+  /** 0 over the text column, rising to 1 in the margins. */
+  const edge = (x: number) => Math.min(1, Math.max(colLeft - x, x - colRight, 0) / FADE_PX);
 
   const resize = () => {
     const col = document.querySelector(".read")?.getBoundingClientRect();
@@ -49,8 +52,10 @@ if (scenes.length && !calm) {
     OVER_TEXT = colRight - colLeft > innerWidth * 0.8 ? 0.5 : 0.3;
     const d = devicePixelRatio || 1;
     w = innerWidth; h = innerHeight;
-    cv.width = w * d; cv.height = h * d;
-    c.setTransform(d, 0, 0, d, 0, 0);
+    for (const { cv, c } of [sharp, soft]) {
+      cv.width = w * d; cv.height = h * d;
+      c.setTransform(d, 0, 0, d, 0, 0);
+    }
     const n = Math.round((w * h) / 2600);
     drops = Array.from({ length: n }, () => ({
       x: Math.random() * (w + 200), y: Math.random() * h,
@@ -58,29 +63,75 @@ if (scenes.length && !calm) {
     }));
   };
 
+  /** A drop lands on the top edge of a paragraph on screen: a few droplets and a ripple. */
+  const splash = () => {
+    // Looked up each time: the reader may mark paragraphs after this script runs.
+    const onScreen = [...document.querySelectorAll<HTMLElement>(".prose .t")].map((p) => p.getBoundingClientRect()).filter((r) => r.top > 40 && r.top < h);
+    if (!onScreen.length) return;
+    const r = onScreen[Math.floor(Math.random() * onScreen.length)];
+    const x = r.left + Math.random() * r.width, y = r.top - 3 + scrollY; // page coordinates, so they scroll with the text
+    bits.push({ x, y, vx: 0, vy: 0, age: 0, life: 16, ring: true });
+    for (let k = 0, n = 2 + Math.floor(Math.random() * 3); k < n; k++)
+      bits.push({ x, y, vx: (Math.random() - 0.5) * 2.4, vy: -0.9 - Math.random() * 1.6, age: 0, life: 18 + Math.random() * 12, ring: false });
+  };
+
   const draw = (now: number) => {
     const dt = Math.min(50, now - (last || now)) / 16.7;
     last = now;
     level += (target - level) * 0.04 * dt; // fade in and out over about a second
-    c.clearRect(0, 0, w, h);
     const ink = getComputedStyle(document.body).color;
-    c.strokeStyle = ink;
-    c.lineCap = "round";
+    for (const { c } of [sharp, soft]) {
+      c.clearRect(0, 0, w, h);
+      c.strokeStyle = ink;
+      c.fillStyle = ink;
+      c.lineCap = "round";
+    }
     const shown = Math.round(drops.length * strength);
     for (let i = 0; i < shown; i++) {
       const d = drops[i];
       d.y += d.speed * 14 * dt;
       d.x -= d.speed * 3 * dt;
       if (d.y > h) { d.y = -d.len; d.x = Math.random() * (w + 200); }
-      c.globalAlpha = level * (0.3 + d.speed * 0.3) * presence(d.x);
-      c.lineWidth = d.speed > 1 ? 1.4 : 1;
-      c.beginPath();
-      c.moveTo(d.x, d.y);
-      c.lineTo(d.x - d.len * 0.2, d.y + d.len);
-      c.stroke();
+      const base = level * (0.3 + d.speed * 0.3), e = edge(d.x);
+      // Blur spreads a drop out, so the soft layer gets a little extra.
+      for (const [{ c }, a] of [[sharp, base * e], [soft, base * OVER_TEXT * 1.5 * (1 - e)]] as const) {
+        if (a < 0.01) continue;
+        c.globalAlpha = Math.min(1, a);
+        c.lineWidth = d.speed > 1 ? 1.4 : 1;
+        c.beginPath();
+        c.moveTo(d.x, d.y);
+        c.lineTo(d.x - d.len * 0.2, d.y + d.len);
+        c.stroke();
+      }
     }
-    if (target > 0 || level > 0.005) frame = requestAnimationFrame(draw);
-    else { c.clearRect(0, 0, w, h); frame = 0; last = 0; }
+
+    // Splashes, about 40 a second at full strength, spread over the paragraphs on screen.
+    for (let n = 0.7 * strength * level * dt; n > 0; n--) if (Math.random() < n) splash();
+    const c = sharp.c;
+    bits = bits.filter((b) => (b.age += dt) < b.life);
+    for (const b of bits) {
+      const fade = 1 - b.age / b.life, y = b.y - scrollY;
+      if (b.ring) {
+        c.globalAlpha = 0.55 * level * fade;
+        c.lineWidth = 1;
+        const half = 2 + b.age * 0.8;
+        c.beginPath();
+        c.moveTo(b.x - half, y);
+        c.lineTo(b.x + half, y);
+        c.stroke();
+      } else {
+        b.vy += 0.16 * dt; // gravity
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        c.globalAlpha = 0.7 * level * fade;
+        c.beginPath();
+        c.arc(b.x, b.y - scrollY, 1.3, 0, 7);
+        c.fill();
+      }
+    }
+
+    if (target > 0 || level > 0.005 || bits.length) frame = requestAnimationFrame(draw);
+    else { for (const { c } of [sharp, soft]) c.clearRect(0, 0, w, h); frame = 0; last = 0; }
   };
 
   const start = () => { if (!frame && !document.hidden) frame = requestAnimationFrame(draw); };
