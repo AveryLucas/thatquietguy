@@ -14,6 +14,8 @@ const posts = defineCollection({
     date: z.coerce.date(),
     excerpt: z.string(),
     cover: z.enum(coverNames).optional(),
+    // How wide the post sits on the homepage: a full row or half of one.
+    size: z.enum(["full", "half"]).default("full"),
     draft: z.boolean().default(false),
   }),
 });

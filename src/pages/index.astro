@@ -3,13 +3,23 @@ import Base from "../layouts/Base.astro";
 import Cover from "../components/covers/Cover.astro";
 import Typing from "../components/covers/Typing.astro";
 import { getPosts, getIdeas, formatDate } from "../lib/content";
+import { layOut } from "../lib/home";
 
 const posts = await getPosts();
 const { updated, ideas } = await getIdeas();
 // The "Not written yet" tile types the titles of ideas that aren't done.
 const unwritten = ideas.filter((i) => !i.done).map((i) => i.title);
-// Unwritten ideas with a cover also get a small playable tile, two to a row.
-const tiles = ideas.filter((i) => !i.done && i.cover);
+
+// Everything on the homepage, newest first. "Not written yet" is a half-width
+// article dated by its `updated` field; on the same day, posts come first.
+type Entry =
+  | { type: "post"; date: Date; post: (typeof posts)[number] }
+  | { type: "ideas"; date: Date };
+const entries: { size: "full" | "half"; entry: Entry }[] = [
+  ...posts.map((post) => ({ size: post.data.size, entry: { type: "post" as const, date: post.data.date, post } })),
+  { size: "half" as const, entry: { type: "ideas" as const, date: updated } },
+].sort((a, b) => b.entry.date.valueOf() - a.entry.date.valueOf());
+const slots = layOut(entries);
 ---
 <Base description="Words by That Quiet Guy: game reviews, devlogs and thoughts.">
 <main class="home">
@@ -18,23 +28,25 @@ const tiles = ideas.filter((i) => !i.done && i.cover);
   <div class="cols">
     <div class="feed">
       {posts.length > 0 && <h2 class="k">Recently published</h2>}
-      {posts.map((post) => (
-        <article class="lead"><a class="cover-link" href={`/words/${post.id}`}>
-          <Cover name={post.data.cover} mode="post" label={post.data.type} />
-          <h2>{post.data.title}</h2>
-          <p class="ex">{post.data.excerpt}</p>
-        </a></article>
-      ))}
-      {tiles.length > 0 && (
-        <section class="tiles" aria-label="Unwritten ideas to play with">
-          {tiles.map((idea) => <Cover name={idea.cover} mode="idea" />)}
-        </section>
-      )}
-      <article class="lead"><a class="cover-link" href="/not-written-yet">
-        <Typing titles={unwritten} label="Always updating" />
-        <h2>Not written yet</h2>
-        <p class="ex">Last updated {formatDate(updated)}</p>
-      </a></article>
+      <div class="grid">
+        {slots.map((slot) =>
+          slot.kind === "filler" ? (
+            <div class="tile filler"><Cover name={slot.cover} mode="idea" /></div>
+          ) : slot.entry.type === "post" ? (
+            <article class:list={["tile", slot.size]}><a class="cover-link" href={`/words/${slot.entry.post.id}`}>
+              <Cover name={slot.entry.post.data.cover} mode="post" label={slot.entry.post.data.type} />
+              <h2>{slot.entry.post.data.title}</h2>
+              <p class="ex">{slot.entry.post.data.excerpt}</p>
+            </a></article>
+          ) : (
+            <article class:list={["tile", slot.size]}><a class="cover-link" href="/not-written-yet">
+              <Typing titles={unwritten} label="Always updating" />
+              <h2>Not written yet</h2>
+              <p class="ex">Last updated {formatDate(updated)}</p>
+            </a></article>
+          ),
+        )}
+      </div>
     </div>
   </div>
 </main>
@@ -49,13 +61,15 @@ h1{font-size:24px}
 .cols:has(.side){grid-template-columns:220px minmax(0,330px);gap:48px}
 @media(max-width:700px){.cols:has(.side){grid-template-columns:minmax(0,1fr)}}
 .k{font-size:14px;font-weight:600;color:var(--pink);margin-bottom:12px;font-family:Inter,sans-serif}
-.lead :global(.cover){aspect-ratio:1}
-/* "Not written yet" is a half-height tile */
-.lead :global(.cover.page){aspect-ratio:2/1}
-.lead h2{font-size:18px;margin:14px 0 6px}
-.lead a{text-decoration:none;display:block}.lead a:hover h2{color:var(--violet)}
+/* Two columns: full tiles span both, half tiles and fillers take one. */
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:52px 12px;align-items:start}
+.full{grid-column:1/-1}
+.tile :global(.cover){aspect-ratio:1}
+.tile h2{font-size:18px;margin:14px 0 6px}
+.tile a{text-decoration:none;display:block}.tile a:hover h2{color:var(--violet)}
 .ex{color:var(--dim);font-size:14px}
-.lead+.lead,.lead+.tiles,.tiles+.lead{margin-top:52px}
-.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.tiles :global(.cover){aspect-ratio:1}
+.half h2{font-size:15px;margin:10px 0 4px}
+.half .ex{font-size:13px;line-height:1.45}
+.half :global(.typed){font-size:15px}
+.half :global(.label){font-size:12px;padding:5px 7px}
 </style>

@@ -23,6 +23,7 @@ type: Review          # Review, Devlog or Thoughts
 date: 2026-12-19
 excerpt: "One or two sentences for the homepage, RSS and link previews."
 cover: bars           # optional: bars, clone or grind. Leave it out for a plain grey cover.
+size: full            # optional: full (default) or half, its width on the homepage
 draft: true           # drafts show in `npm run dev` only
 ---
 
@@ -43,7 +44,11 @@ ideas:
     cover: clone
 ```
 
-The "Not written yet" tile on the homepage types the titles of the ideas that aren't done. Unwritten ideas with a `cover` also get a small playable tile, two to a row, above it.
+"Not written yet" is a half-width article on the homepage, placed by its `updated` date. Its tile types the titles of the ideas that aren't done.
+
+## Homepage layout
+
+The homepage is a two-column grid of everything, newest first. A `full` post takes a whole row. Two `half` articles next to each other share a row. A `half` article with no half partner beside it gets an interactive widget in the empty slot. The widgets aren't tied to any article: they're listed in `fillers` in `src/lib/home.ts` and used in that order, then repeat. Any cover name works as a widget; it's shown in its interactive `idea` mode.
 
 ## Cross one off
 
